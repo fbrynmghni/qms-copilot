@@ -18,6 +18,12 @@ PRODUCT_MIX = {
 }
 
 PROCESS_SHIFT_DATE = pd.Timestamp("2026-08-01")  # bath temperature steps up +4 C from this date
+PROCESS_SHIFT_C = 3.0
+
+# Zinc bath temperature: spec window 445-450 C, process centered inside it
+BATH_TEMP_SPEC = (445.0, 450.0)
+BATH_TEMP_TARGET = 447.5
+BATH_TEMP_SD = 1.2
 
 # Coating thickness multiplier per silicon group (reactive steel grows thicker coatings)
 SI_FACTOR = {"low": 1.0, "sandelin": 1.8, "high": 1.4}
@@ -75,8 +81,8 @@ def sample_batches(n: int, rng: np.random.Generator) -> pd.DataFrame:
 
     date = pd.Timestamp("2026-01-01") + pd.to_timedelta(rng.integers(0, 365, n), unit="D")
 
-    bath_temp_c = rng.normal(450, 2.0, n)
-    bath_temp_c = bath_temp_c + np.where(date >= PROCESS_SHIFT_DATE, 4.0, 0.0)
+    bath_temp_c = rng.normal(BATH_TEMP_TARGET, BATH_TEMP_SD, n)
+    bath_temp_c = bath_temp_c + np.where(date >= PROCESS_SHIFT_DATE, PROCESS_SHIFT_C, 0.0)
 
     immersion_time_s = 60 + 15 * steel_thickness_mm + rng.normal(0, 20, n)
     withdrawal_speed_m_min = rng.uniform(1.0, 2.0, n)
@@ -110,7 +116,7 @@ def simulate_coating(df: pd.DataFrame, rng: np.random.Generator) -> pd.DataFrame
     """Add coating_mean_um and coating_local_min_um based on process parameters."""
     n = len(df)
     si_factor = si_group(df["steel_si_pct"]).map(SI_FACTOR)
-    temp_factor = 1 + 0.015 * (df["bath_temp_c"] - 450)
+    temp_factor = 1 + 0.015 * (df["bath_temp_c"] - BATH_TEMP_TARGET)
     base_um = 18 + 5.8 * np.sqrt(df["immersion_time_s"])
 
     coating_mean = base_um * si_factor * temp_factor + rng.normal(0, 8, n)
@@ -129,7 +135,7 @@ def assign_visual_defect(df: pd.DataFrame, rng: np.random.Generator) -> pd.DataF
     is_sandelin = (si_group(df["steel_si_pct"]) == "sandelin").to_numpy()
     wet_season = df["date"].dt.month.isin([11, 12, 1, 2, 3]).to_numpy()
     fast_withdrawal = (df["withdrawal_speed_m_min"] > 1.7).to_numpy()
-    hot_bath = (df["bath_temp_c"] > 453).to_numpy()
+    hot_bath = (df["bath_temp_c"] > BATH_TEMP_SPEC[1]).to_numpy()
 
     # Cosmetic defects: recorded, but they do NOT cause rejection on their own
     defect_probs = {
@@ -204,7 +210,7 @@ def simulate_redip(df: pd.DataFrame, rng: np.random.Generator) -> pd.DataFrame:
         sub = out.loc[m]
         t = sub["immersion_time_s"]
         si_factor = si_group(sub["steel_si_pct"]).map(SI_FACTOR)
-        temp_factor = 1 + 0.015 * (sub["bath_temp_c"] - 450)
+        temp_factor = 1 + 0.015 * (sub["bath_temp_c"] - BATH_TEMP_TARGET)
         # extra thickness = growth of the sqrt-law curve between t and t + extra time
         gain = 5.8 * (np.sqrt(t + REDIP_EXTRA_TIME_S) - np.sqrt(t)) * si_factor * temp_factor
         gain = gain + rng.normal(0, 3, m.sum())
