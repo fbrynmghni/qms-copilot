@@ -1,88 +1,8 @@
-"""
-Synthetic final inspection records for a fictional
-Hot-Dip Galvanizing plant
-"""
-
-# %% Import & Config
-import numpy as np
-import pandas as pd
-
-SEED = 42
-N_BATCHES = 5000
-
-# products_type: ((min_thickness_mm, max_thickness_mm), share_of_batches)
-PRODUCT_MIX = {
-    "structural": ((3.0, 20.0), 0.40),
-    "plate": ((3.0, 12.0), 0.20),
-    "pipe": ((2.0, 6.0), 0.25),
-    "fastener": ((1.0, 3.0), 0.15),
-}
-
-PROCESS_SHIFT_DATE = pd.Timestamp("2026-08-01")
-# batch temperature drifts up from here
-
-
-# %% Business Rules: coating requirements
-def coating_requirements(steel_thickness_mm: float) -> tuple[int, int]:
-    """
-    Return (local_min_um, mean_min_um) required for a given steel thickness.
-
-    TODO: verify these value against ISO 1461 before publishing.
-    """
-    if steel_thickness_mm > 6:
-        return 70, 85
-    if steel_thickness_mm > 3:
-        return 55, 70
-    if steel_thickness_mm >= 1.5:
-        return 45, 55
-    return 35, 45
-
-# %% Step 1: sample batches and process parameters
-def sample_batches(n: int, rng: np.random.Generator) -> pd.DataFrame:
-    """
-    Generate one row per galvanized batch with steel and process parameters.
-    """
-    products = list(PRODUCT_MIX)
-    shares = [PRODUCT_MIX[p][1] for p in products]
-    product_type = rng.choice(products, size=n, p=shares)
-
-    low = np.array([PRODUCT_MIX[p][0][0] for p in product_type])
-    high = np.array([PRODUCT_MIX[p][0][1] for p in product_type])
-    steel_thickness_mm = rng.uniform(low, high).round(1)
-
-    # Si content in steel: mostly low-Si, some in the reactive (Sandeline) range, a few high-Si
-    si_group = rng.choice(["low", "sandeline", "high"], size=n, p=[0.75, 0.15, 0.10])
-    steel_si_pct = np.select(
-        [si_group == "low", si_group == "sandeline"],
-        [rng.uniform(0.005, 0.035, n), rng.uniform(0.04, 0.12, n)],
-        default=rng.uniform(0.15, 0.30, n),).round(3)
-
-    date = pd.Timestamp("2026-01-01") + pd.to_timedelta(rng.integers(0, 365, n), unit="D")
-
-    batch_temp_c = rng.normal(450, 2.0, n)
-    batch_temp_c = batch_temp_c + np.where(date >= PROCESS_SHIFT_DATE, 4.0, 0.0)
-
-    immersion_time_s = 60 + 15 * steel_thickness_mm + rng.normal(0, 20, n)
-    withdrawal_speed_m_min = rng.uniform(1.0, 2.0, n)
-
-    df = pd.DataFrame({
-        "date": date, 
-        "product_type": product_type,
-        "steel_thickness_mm": steel_thickness_mm,
-        "steel_si_pct": steel_si_pct,
-        "bath_temp_c": batch_temp_c.round(1),
-        "immersion_time_s": immersion_time_s.clip(min=30).round(0),
-        "withdrawal_speed_m_min": withdrawal_speed_m_min.round(2),
-    })
-
-    df.sort_values("date").reset_index(drop=True)
-    df.insert(0, "batch_id", [f"B-{i:05d}" for i in range(1, n + 1)])
-    return df
-
-
 """Synthetic final-inspection records for a fictional hot-dip galvanizing plant ("Plant G")."""
 
 # %% Imports & config
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 
@@ -97,16 +17,16 @@ PRODUCT_MIX = {
     "fastener": ((1.0, 3.0), 0.15),
 }
 
-PROCESS_SHIFT_DATE = pd.Timestamp("2026-08-01")  # bath temperature drifts up from here
+PROCESS_SHIFT_DATE = pd.Timestamp("2026-08-01")  # bath temperature steps up +4 C from this date
 
 # Coating thickness multiplier per silicon group (reactive steel grows thicker coatings)
 SI_FACTOR = {"low": 1.0, "sandelin": 1.8, "high": 1.4}
-REDIP_EXTRA_TIME_S = 180  # re-dip: flux again, immerse 3 more minutes
 
-# Visual defects that cause an automatic reject (others are recorded but accepted)
 # Bare-spot (uncoated area) limits: within limits -> repairable, beyond -> reject (re-galvanize)
 BARE_SPOT_MAX_CM2 = 10.0       # per single spot
 BARE_SPOT_TOTAL_MAX_PCT = 0.5  # of total surface area
+
+REDIP_EXTRA_TIME_S = 180  # re-dip: flux again, immerse 3 more minutes
 
 # Typical surface area per batch item (m2): (min, max)
 SURFACE_AREA_M2 = {
@@ -115,6 +35,8 @@ SURFACE_AREA_M2 = {
     "pipe": (1.0, 8.0),
     "fastener": (0.05, 0.5),
 }
+
+RAW_DIR = Path(__file__).resolve().parents[3] / "data" / "raw"
 
 
 # %% Business rule: coating requirement
@@ -159,7 +81,6 @@ def sample_batches(n: int, rng: np.random.Generator) -> pd.DataFrame:
     immersion_time_s = 60 + 15 * steel_thickness_mm + rng.normal(0, 20, n)
     withdrawal_speed_m_min = rng.uniform(1.0, 2.0, n)
 
-
     df = pd.DataFrame({
         "date": date,
         "product_type": product_type,
@@ -172,6 +93,7 @@ def sample_batches(n: int, rng: np.random.Generator) -> pd.DataFrame:
     df = df.sort_values("date").reset_index(drop=True)
     df.insert(0, "batch_id", [f"B-{i:05d}" for i in range(1, n + 1)])
     return df
+
 
 # %% Step 2a: simulate coating thickness from process parameters
 def si_group(steel_si_pct: pd.Series) -> pd.Series:
@@ -199,7 +121,7 @@ def simulate_coating(df: pd.DataFrame, rng: np.random.Generator) -> pd.DataFrame
     out["coating_local_min_um"] = coating_local_min.clip(lower=0).round(1)
     return out
 
-# %% Step 2b: visual defects and pass/fail decision
+
 # %% Step 2b: visual defects, bare spots and disposition
 def assign_visual_defect(df: pd.DataFrame, rng: np.random.Generator) -> pd.DataFrame:
     """Add cosmetic visual_defect plus bare-spot measurements (area and % of surface)."""
@@ -266,9 +188,10 @@ def decide_result(df: pd.DataFrame) -> pd.DataFrame:
         ["reject", "redip", "repair"],
         default="accept",
     )
-        # redip counts as pass (via rework); only batches that must be stripped fail
+    # redip counts as pass (via rework); only batches that must be stripped fail
     out["result"] = np.where(out["disposition"] == "reject", "fail", "pass")
     return out
+
 
 def simulate_redip(df: pd.DataFrame, rng: np.random.Generator) -> pd.DataFrame:
     """For redip batches, simulate the extra coating gained from REDIP_EXTRA_TIME_S more immersion."""
@@ -292,7 +215,6 @@ def simulate_redip(df: pd.DataFrame, rng: np.random.Generator) -> pd.DataFrame:
     return out
 
 
-# %% Quick look (runs only when this file is executed directly)
 # %% Build and save (runs only when this file is executed directly)
 if __name__ == "__main__":
     rng = np.random.default_rng(SEED)
@@ -302,11 +224,16 @@ if __name__ == "__main__":
     batches = decide_result(batches)
     batches = simulate_redip(batches, rng)
 
+    print(batches.head())
     print(batches["disposition"].value_counts())
     redip = batches[batches["disposition"] == "redip"]
     req = redip["steel_thickness_mm"].apply(coating_requirement)
     still_thin = (redip["coating_mean_final_um"] < req.str[1]) | (redip["coating_local_min_final_um"] < req.str[0])
     print(f"Redip batches still below requirement after redip: {still_thin.sum()} of {len(redip)}")
-    print(batches.head())
     print(batches["result"].value_counts(normalize=True).round(3))
     print(batches["visual_defect"].value_counts())
+
+    RAW_DIR.mkdir(parents=True, exist_ok=True)
+    out_path = RAW_DIR / "inspections_clean.csv"
+    batches.to_csv(out_path, index=False, date_format="%Y-%m-%d")
+    print(f"Saved {len(batches)} rows to {out_path}")
