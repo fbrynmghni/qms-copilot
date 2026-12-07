@@ -101,6 +101,20 @@ PROCESS_SHIFT_DATE = pd.Timestamp("2026-08-01")  # bath temperature drifts up fr
 
 # Coating thickness multiplier per silicon group (reactive steel grows thicker coatings)
 SI_FACTOR = {"low": 1.0, "sandelin": 1.8, "high": 1.4}
+REDIP_EXTRA_TIME_S = 180  # re-dip: flux again, immerse 3 more minutes
+
+# Visual defects that cause an automatic reject (others are recorded but accepted)
+# Bare-spot (uncoated area) limits: within limits -> repairable, beyond -> reject (re-galvanize)
+BARE_SPOT_MAX_CM2 = 10.0       # per single spot
+BARE_SPOT_TOTAL_MAX_PCT = 0.5  # of total surface area
+
+# Typical surface area per batch item (m2): (min, max)
+SURFACE_AREA_M2 = {
+    "structural": (2.0, 20.0),
+    "plate": (1.0, 10.0),
+    "pipe": (1.0, 8.0),
+    "fastener": (0.05, 0.5),
+}
 
 
 # %% Business rule: coating requirement
@@ -109,9 +123,9 @@ def coating_requirement(steel_thickness_mm: float) -> tuple[int, int]:
 
     TODO: verify these values against ISO 1461 before publishing.
     """
-    if steel_thickness_mm > 6:
+    if steel_thickness_mm >= 6:
         return 70, 85
-    if steel_thickness_mm > 3:
+    if steel_thickness_mm >= 3:
         return 55, 70
     if steel_thickness_mm >= 1.5:
         return 45, 55
@@ -185,17 +199,114 @@ def simulate_coating(df: pd.DataFrame, rng: np.random.Generator) -> pd.DataFrame
     out["coating_local_min_um"] = coating_local_min.clip(lower=0).round(1)
     return out
 
+# %% Step 2b: visual defects and pass/fail decision
+# %% Step 2b: visual defects, bare spots and disposition
+def assign_visual_defect(df: pd.DataFrame, rng: np.random.Generator) -> pd.DataFrame:
+    """Add cosmetic visual_defect plus bare-spot measurements (area and % of surface)."""
+    n = len(df)
+    is_sandelin = (si_group(df["steel_si_pct"]) == "sandelin").to_numpy()
+    wet_season = df["date"].dt.month.isin([11, 12, 1, 2, 3]).to_numpy()
+    fast_withdrawal = (df["withdrawal_speed_m_min"] > 1.7).to_numpy()
+    hot_bath = (df["bath_temp_c"] > 453).to_numpy()
+
+    # Cosmetic defects: recorded, but they do NOT cause rejection on their own
+    defect_probs = {
+        "white_rust": np.where(wet_season, 0.03, 0.01),
+        "roughness": np.where(is_sandelin, 0.30, 0.02),
+        "dross_inclusion": np.where(hot_bath, 0.06, 0.015),
+        "runs_drips": np.where(fast_withdrawal, 0.08, 0.02),
+        "flux_residue": np.full(n, 0.01),
+    }
+    defect = np.full(n, "none", dtype=object)
+    for name, prob in defect_probs.items():
+        hit = rng.random(n) < prob
+        defect = np.where(hit, name, defect)
+
+    # Surface area per batch item, depends on product type
+    low = np.array([SURFACE_AREA_M2[p][0] for p in df["product_type"]])
+    high = np.array([SURFACE_AREA_M2[p][1] for p in df["product_type"]])
+    surface_area_m2 = rng.uniform(low, high)
+
+    # Bare spots: 5% of batches have them; single-spot area is right-skewed (lognormal)
+    has_bare = rng.random(n) < 0.05
+    n_spots = rng.integers(1, 5, n)
+    max_spot_cm2 = np.where(has_bare, rng.lognormal(np.log(4.0), 0.8, n), 0.0)
+    total_cm2 = max_spot_cm2 * n_spots * rng.uniform(0.5, 1.0, n)
+    total_pct = total_cm2 / (surface_area_m2 * 10_000) * 100
+
+    out = df.copy()
+    out["visual_defect"] = defect
+    out["surface_area_m2"] = surface_area_m2.round(2)
+    out["bare_spot_max_cm2"] = max_spot_cm2.round(1)
+    out["bare_spot_total_pct"] = total_pct.round(3)
+    return out
+
+
+def decide_result(df: pd.DataFrame) -> pd.DataFrame:
+    """Assign disposition per batch.
+
+    accept : meets coating requirement, no bare spot
+    repair : bare spot within ISO limits -> touch-up
+    redip  : under-thickness -> flux again and re-dip (+3 min)
+    reject : bare spot beyond ISO limits -> strip and re-galvanize
+    """
+    req = df["steel_thickness_mm"].apply(coating_requirement)
+    req_local, req_mean = req.str[0], req.str[1]
+
+    under_thickness = (df["coating_mean_um"] < req_mean) | (df["coating_local_min_um"] < req_local)
+    has_bare = df["bare_spot_max_cm2"] > 0
+    bare_over_limit = has_bare & (
+        (df["bare_spot_max_cm2"] > BARE_SPOT_MAX_CM2)
+        | (df["bare_spot_total_pct"] > BARE_SPOT_TOTAL_MAX_PCT)
+    )
+
+    out = df.copy()
+    out["disposition"] = np.select(
+        [bare_over_limit, under_thickness, has_bare],
+        ["reject", "redip", "repair"],
+        default="accept",
+    )
+        # redip counts as pass (via rework); only batches that must be stripped fail
+    out["result"] = np.where(out["disposition"] == "reject", "fail", "pass")
+    return out
+
+def simulate_redip(df: pd.DataFrame, rng: np.random.Generator) -> pd.DataFrame:
+    """For redip batches, simulate the extra coating gained from REDIP_EXTRA_TIME_S more immersion."""
+    out = df.copy()
+    out["coating_mean_final_um"] = out["coating_mean_um"]
+    out["coating_local_min_final_um"] = out["coating_local_min_um"]
+
+    m = (out["disposition"] == "redip").to_numpy()
+    if m.any():
+        sub = out.loc[m]
+        t = sub["immersion_time_s"]
+        si_factor = si_group(sub["steel_si_pct"]).map(SI_FACTOR)
+        temp_factor = 1 + 0.015 * (sub["bath_temp_c"] - 450)
+        # extra thickness = growth of the sqrt-law curve between t and t + extra time
+        gain = 5.8 * (np.sqrt(t + REDIP_EXTRA_TIME_S) - np.sqrt(t)) * si_factor * temp_factor
+        gain = gain + rng.normal(0, 3, m.sum())
+        gain = gain.clip(lower=0)
+        out.loc[m, "coating_mean_final_um"] = (sub["coating_mean_um"] + gain).round(1)
+        out.loc[m, "coating_local_min_final_um"] = (sub["coating_local_min_um"] + gain).round(1)
+    out["redip_extra_time_s"] = np.where(m, REDIP_EXTRA_TIME_S, 0)
+    return out
+
 
 # %% Quick look (runs only when this file is executed directly)
+# %% Build and save (runs only when this file is executed directly)
 if __name__ == "__main__":
     rng = np.random.default_rng(SEED)
     batches = sample_batches(N_BATCHES, rng)
     batches = simulate_coating(batches, rng)
+    batches = assign_visual_defect(batches, rng)
+    batches = decide_result(batches)
+    batches = simulate_redip(batches, rng)
 
-    cols = ["steel_thickness_mm", "steel_si_pct", "coating_mean_um", "coating_local_min_um"]
-    print(batches[cols].head())
-    print(batches.groupby(si_group(batches["steel_si_pct"]))["coating_mean_um"].mean().round(1))
-
-    req = batches["steel_thickness_mm"].apply(coating_requirement)
-    below = (batches["coating_mean_um"] < req.str[1]) | (batches["coating_local_min_um"] < req.str[0])
-    print(f"Below coating requirement: {below.sum()} ({below.mean():.1%})")
+    print(batches["disposition"].value_counts())
+    redip = batches[batches["disposition"] == "redip"]
+    req = redip["steel_thickness_mm"].apply(coating_requirement)
+    still_thin = (redip["coating_mean_final_um"] < req.str[1]) | (redip["coating_local_min_final_um"] < req.str[0])
+    print(f"Redip batches still below requirement after redip: {still_thin.sum()} of {len(redip)}")
+    print(batches.head())
+    print(batches["result"].value_counts(normalize=True).round(3))
+    print(batches["visual_defect"].value_counts())
