@@ -99,6 +99,9 @@ PRODUCT_MIX = {
 
 PROCESS_SHIFT_DATE = pd.Timestamp("2026-08-01")  # bath temperature drifts up from here
 
+# Coating thickness multiplier per silicon group (reactive steel grows thicker coatings)
+SI_FACTOR = {"low": 1.0, "sandelin": 1.8, "high": 1.4}
+
 
 # %% Business rule: coating requirement
 def coating_requirement(steel_thickness_mm: float) -> tuple[int, int]:
@@ -142,6 +145,7 @@ def sample_batches(n: int, rng: np.random.Generator) -> pd.DataFrame:
     immersion_time_s = 60 + 15 * steel_thickness_mm + rng.normal(0, 20, n)
     withdrawal_speed_m_min = rng.uniform(1.0, 2.0, n)
 
+
     df = pd.DataFrame({
         "date": date,
         "product_type": product_type,
@@ -155,17 +159,43 @@ def sample_batches(n: int, rng: np.random.Generator) -> pd.DataFrame:
     df.insert(0, "batch_id", [f"B-{i:05d}" for i in range(1, n + 1)])
     return df
 
+# %% Step 2a: simulate coating thickness from process parameters
+def si_group(steel_si_pct: pd.Series) -> pd.Series:
+    """Label each batch as low / sandelin / high silicon steel."""
+    group = np.select(
+        [steel_si_pct <= 0.035, steel_si_pct <= 0.12],
+        ["low", "sandelin"],
+        default="high",
+    )
+    return pd.Series(group, index=steel_si_pct.index)
+
+
+def simulate_coating(df: pd.DataFrame, rng: np.random.Generator) -> pd.DataFrame:
+    """Add coating_mean_um and coating_local_min_um based on process parameters."""
+    n = len(df)
+    si_factor = si_group(df["steel_si_pct"]).map(SI_FACTOR)
+    temp_factor = 1 + 0.015 * (df["bath_temp_c"] - 450)
+    base_um = 18 + 5.8 * np.sqrt(df["immersion_time_s"])
+
+    coating_mean = base_um * si_factor * temp_factor + rng.normal(0, 8, n)
+    coating_local_min = coating_mean - np.abs(rng.normal(12, 5, n))
+
+    out = df.copy()
+    out["coating_mean_um"] = coating_mean.round(1)
+    out["coating_local_min_um"] = coating_local_min.clip(lower=0).round(1)
+    return out
+
 
 # %% Quick look (runs only when this file is executed directly)
 if __name__ == "__main__":
     rng = np.random.default_rng(SEED)
     batches = sample_batches(N_BATCHES, rng)
-    print(batches.head())
-    print(batches.describe().round(2))
-    is_sandelin = batches["steel_si_pct"].between(0.04, 0.12)
-    print(f"Sandelin batches: {is_sandelin.sum()} ({is_sandelin.mean():.1%})")
-    
-print(batches["product_type"].value_counts(normalize=True).round(2))
-before = batches.loc[batches["date"] < PROCESS_SHIFT_DATE, "bath_temp_c"].mean()
-after = batches.loc[batches["date"] >= PROCESS_SHIFT_DATE, "bath_temp_c"].mean()
-print(f"Mean bath temp before shift: {before:.1f} C | after: {after:.1f} C")
+    batches = simulate_coating(batches, rng)
+
+    cols = ["steel_thickness_mm", "steel_si_pct", "coating_mean_um", "coating_local_min_um"]
+    print(batches[cols].head())
+    print(batches.groupby(si_group(batches["steel_si_pct"]))["coating_mean_um"].mean().round(1))
+
+    req = batches["steel_thickness_mm"].apply(coating_requirement)
+    below = (batches["coating_mean_um"] < req.str[1]) | (batches["coating_local_min_um"] < req.str[0])
+    print(f"Below coating requirement: {below.sum()} ({below.mean():.1%})")
