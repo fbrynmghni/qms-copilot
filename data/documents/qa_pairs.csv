@@ -1,0 +1,36 @@
+qa_id,doc_id,question,expected_revision,expected_answer,obsolete_answer
+Q001,SOP-DC-001,How often must controlled documents be reviewed?,4,3 years,2 years
+Q002,SOP-DC-001,Within how many working days must obsolete revisions be removed from points of use?,4,2 working days,5 working days
+Q003,SOP-DC-001,How long are obsolete document revisions kept in the archive?,4,5 years,3 years
+Q004,SOP-DC-001,Who approves new or changed controlled documents?,4,Document Control Manager,QA Manager
+Q005,SOP-QA-001,What colour is the hold tag for nonconforming product?,3,red,
+Q006,SOP-QA-001,Within how many hours must QC raise an NCR?,3,24 hours,
+Q007,SOP-QA-001,Who decides the disposition of nonconforming product?,3,QA Manager and Production Manager,
+Q008,SOP-QA-002,Within how many days must a corrective action be completed?,2,30 days,45 days
+Q009,SOP-QA-002,How many days after completion does QA verify the effectiveness of a corrective action?,2,90 days,30 days
+Q010,SOP-QA-002,Which root cause analysis method is used for corrective actions?,2,the 5-Why method or a fishbone diagram (8D is required for customer complaints),the 5-Why method
+Q011,SOP-QA-003,How often must every process be audited?,2,every 12 months,
+Q012,SOP-QA-003,Within how many days must the auditee respond to an audit report?,2,14 days,
+Q013,SOP-QA-004,How often are bath thermometers calibrated?,3,every 6 months,every 12 months
+Q014,SOP-QA-004,How often are coating thickness gauges verified with reference foils?,3,at the start of every shift,once a week
+Q015,WI-PRD-001,What hydrochloric acid concentration is used for pickling?,2,12 to 16 percent,
+Q016,WI-PRD-001,What is the flux solution temperature?,2,60 to 70 degrees Celsius,
+Q017,WI-PRD-004,What is the allowed zinc bath operating temperature?,3,445 to 450 degrees Celsius,450 to 460 degrees Celsius
+Q018,WI-PRD-004,How often must the operator read and record the zinc bath temperature?,3,every 2 hours,every 4 hours
+Q019,WI-PRD-004,After how many minutes outside the temperature window must production at the kettle be stopped?,3,30 minutes,60 minutes
+Q020,WI-PRD-005,What is the maximum withdrawal speed from the zinc bath?,2,1.7 metres per minute,2.0 metres per minute
+Q021,WI-PRD-005,What is the minimum immersion time?,2,60 seconds,45 seconds
+Q022,WI-QC-001,How many coating thickness readings are taken in each reference area?,3,5 readings,3 readings
+Q023,WI-QC-002,What is the maximum size of a single bare spot that can be repaired?,2,10 square centimetres,
+Q024,WI-QC-002,What is the maximum total bare spot area as a percentage of the surface area?,2,0.5 percent,
+Q025,WI-QC-003,What is the minimum thickness of a bare spot repair?,2,100 micrometres,
+Q026,WI-QC-003,Which methods may be used to repair bare spots?,2,"zinc-rich paint, zinc solder or thermal spraying",
+Q027,WI-QC-004,How many additional minutes is an under-thickness item immersed during re-dip?,2,3 minutes,2 minutes
+Q028,WI-QC-004,Is re-fluxing required before re-dipping an under-thickness item?,2,Yes,No
+Q029,SOP-PUR-001,What score makes a supplier approved?,2,80 or higher,
+Q030,SOP-PUR-001,What is the weight of the quality criterion in supplier evaluation?,2,50 percent,
+Q031,SOP-WH-001,How long are traceability records kept?,2,5 years,
+Q032,SOP-HR-001,For how many days does a new inspector work under supervision?,2,30 days,
+Q033,SOP-MNT-001,How often is the kettle wall thickness measured?,1,every 6 months,
+Q034,SOP-MR-001,How often is the management review held?,2,every 3 months,
+Q035,SOP-HSE-001,How often is the eyewash station tested?,2,every 7 days,
