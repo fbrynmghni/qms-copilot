@@ -1,6 +1,8 @@
-# QMS Audit & Document Control Copilot — Project Brief
+# QMS Audit & Document Control Copilot: Project Brief
 
-> Status: v0.1 draft (2026-12-06). Owner: Febryan. All data in this project is synthetic.
+> Status: **v0.2** (2026-12-08). Owner: Febryan. All data in this project is synthetic.
+>
+> **Changes since v0.1 (2026-12-06):** disposition rules for inspection data replaced with the agreed rules (6.1); dataset schemas updated to what was actually built (6.1 to 6.5); metrics section now records baseline results and what is verified (7); decision to favour recall for `major` findings (7); repository structure updated (10); step-1 checklist updated (11).
 
 ## 1. Problem statement
 
@@ -9,7 +11,7 @@ In a mid-size manufacturing plant, the quality team (QA/QC, QMS, internal audit)
 - **QA/QC:** reading inspection results, spotting which batches are at risk of failing, writing NCRs (Nonconformance Reports) and deciding disposition.
 - **Audit:** classifying audit findings against ISO 9001 clauses and grading them (Major / Minor / OFI) consistently across auditors.
 - **Document Control:** answering "what does the current procedure say?" while making sure nobody follows an obsolete revision.
-- **Continuous Improvement:** compiling Pareto charts, control charts and CAPA status for management review — usually by hand in Excel.
+- **Continuous Improvement:** compiling Pareto charts, control charts and CAPA status for management review, usually by hand in Excel.
 
 The information exists, but it is spread across spreadsheets, PDFs and people's heads. Answers are slow and inconsistent.
 
@@ -24,28 +26,28 @@ The information exists, but it is spread across spreadsheets, PDFs and people's 
 
 ## 3. Current vs proposed workflow
 
-**Current:** inspector records data → QC engineer reviews in Excel → NCR written manually → auditor grades findings by experience → document questions go to the document controller by chat/email → monthly report built by hand.
+**Current:** inspector records data, QC engineer reviews in Excel, NCR written manually, auditor grades findings by experience, document questions go to the document controller by chat or email, monthly report built by hand.
 
-**Proposed:** the same records flow into one service that (1) scores defect risk, (2) suggests clause + grade for finding/NCR text, (3) answers procedure questions with citations to the **current** revision only, and (4) produces CI summaries (Pareto, SPC, CAPA status) on demand. **A human always makes the final decision**; the system suggests.
+**Proposed:** the same records flow into one service that (1) scores defect risk, (2) suggests clause and grade for finding/NCR text, (3) answers procedure questions with citations to the **current** revision only, and (4) produces CI summaries (Pareto, SPC, CAPA status) on demand. **A human always makes the final decision**; the system only suggests.
 
 ## 4. Modules (MVP)
 
 | Module | Input | Output | Technique |
 |---|---|---|---|
-| QA/QC – defect risk | Process + inspection parameters of a batch | Fail-risk probability + top contributing factors | Tabular ML (baseline: rule; model: scikit-learn / gradient boosting) |
-| Audit – finding classifier | Free-text audit finding or NCR description | ISO 9001 clause + grade (Major/Minor/OFI) + confidence | DL text classification (baseline: TF-IDF + logistic regression; model: fine-tuned Hugging Face transformer) |
-| Document Control – Q&A | Natural-language question | Answer + citations (doc ID, revision, section); warning if only obsolete docs match | RAG: LangChain + vector DB with revision-status metadata filter |
-| CI – summary | Date range, department | Pareto of defects/findings, SPC (I-MR chart, Cpk), CAPA open/overdue/effectiveness | pandas + statistics; optional LLM-written narrative |
+| QA/QC: defect risk | Process and inspection parameters of a batch (known **before** coating is measured) | Probability that the batch needs rework or rejection + top contributing factors | Tabular ML. Target is derived from `disposition` (`accept`/`repair` vs `redip`/`reject`), **not** from `result`. Baseline: simple rule; model: scikit-learn / gradient boosting |
+| Audit: finding classifier | Free-text audit finding or NCR description | ISO 9001 clause + grade (Major/Minor/OFI) + confidence | Baseline: TF-IDF + logistic regression; model: fine-tuned Hugging Face transformer |
+| Document Control: Q&A | Natural-language question | Answer + citations (doc ID, revision, section); warning if only obsolete docs match | RAG: LangChain + vector DB with a revision-status metadata filter |
+| CI: summary | Date range, department | Pareto of defects/findings, SPC (I-MR chart, Cpk), CAPA open/overdue/effectiveness | pandas + statistics; optional LLM-written narrative |
 
-All modules are exposed through **FastAPI**: `/risk/score`, `/findings/classify`, `/docs/ask`, `/ci/summary`, `/health`. A simple dashboard view for the CI module is in scope (exact form decided in step 4).
+All modules are exposed through **FastAPI**: `/risk/score`, `/findings/classify`, `/docs/ask`, `/ci/summary`, `/health`. The dashboard is a view of the CI module inside the same project (not a separate project).
 
-## 5. Architecture (first sketch)
+## 5. Architecture (planned)
 
 ```mermaid
 flowchart LR
     subgraph Data["data/ (synthetic)"]
         A[audit_findings.csv]
-        I[inspections.csv]
+        I[inspections.csv + inspections_clean.csv]
         N[ncr_log.csv]
         C[capa_log.csv]
         R[doc_register.csv]
@@ -73,97 +75,153 @@ flowchart LR
     I & N & C & A --> E4
 ```
 
-## 6. Synthetic datasets (schema v0.1)
+Built so far: the data layer (left column) except `ncr_log.csv` and `capa_log.csv`. Everything to the right of the data is not built yet.
 
-Fictional plant: a **hot-dip galvanizing job shop** ("Plant G"), so the data uses domain knowledge you already have. Every dataset is generated by a seeded Python script, so it is reproducible.
+## 6. Synthetic datasets (schema v0.2)
 
-### 6.1 `inspections.csv` (~5,000 rows) — QA/QC
+Fictional plant: a **hot-dip galvanizing job shop** ("Plant G"). Every dataset is generated by a seeded Python script in `src/qms_copilot/data_gen/`, so it is reproducible. Generated CSVs in `data/raw/` are gitignored; the document set in `data/documents/` is committed.
+
+### 6.1 `inspections` (QA/QC): built
+
+One row per galvanized **batch** (5,000 batches). Two files are produced:
+
+- `inspections_clean.csv`: the clean "answer key" (19 columns).
+- `inspections.csv`: a deliberately messy copy (5,050 rows) for data-cleaning practice. `clean.py` restores it; categories, dates, duplicates, inch units and x10 outliers are restored exactly, missing readings are only approximated (median per product type).
+
 | Column | Type | Notes |
 |---|---|---|
-| inspection_id | str | `INS-000001` |
-| batch_id | str | links to NCR |
-| date | date | 12 months |
-| stage | category | incoming / in-process / final |
-| product_type | category | structural, pipe, plate, fastener… |
+| batch_id | str | `B-00001` |
+| date | date | calendar year 2026 |
+| product_type | category | structural, plate, pipe, fastener |
 | steel_thickness_mm | float | drives the coating requirement |
-| steel_si_pct | float | Si content (reactive steel effect on coating) |
-| bath_temp_c | float | ~445–460 °C, with drift |
+| steel_si_pct | float | Si group: low / reactive (Sandelin) / high; reactive steel grows thicker coatings |
+| bath_temp_c | float | spec window **445 to 450 °C**, process centred at 447.5 °C; **+3 °C step shift from 2026-08-01** (so SPC has something to detect) |
 | immersion_time_s | float | |
 | withdrawal_speed_m_min | float | |
-| coating_mean_um | float | computed from process params + noise |
-| coating_local_min_um | float | |
-| visual_defect | category | none, bare_spot, dross_inclusion, runs_drips, flux_residue, white_rust, roughness |
-| result | category | pass / fail (rule: coating vs requirement table + visual) |
+| coating_mean_um, coating_local_min_um | float | simulated from process parameters plus noise (square-root growth with immersion time, Si factor, temperature factor) |
+| visual_defect | category | none, roughness, runs_drips, dross_inclusion, white_rust, flux_residue. Recorded, but **do not cause rejection** by themselves |
+| surface_area_m2 | float | depends on product type |
+| bare_spot_max_cm2, bare_spot_total_pct | float | largest single uncoated spot, and total uncoated area as % of surface |
+| disposition | category | `accept`, `repair`, `redip`, `reject` (rules below) |
+| result | category | `fail` only when `disposition = reject`, otherwise `pass` |
+| coating_mean_final_um, coating_local_min_final_um | float | after re-dip (equal to the first measurement when no re-dip) |
+| redip_extra_time_s | int | 180 for re-dipped batches, otherwise 0 |
 
-Realism to inject: class imbalance (~8–12% fail), missing values, one **process shift** in the bath temperature (so SPC has something to detect), Si-content effect on thickness, a few measurement outliers.
+**Disposition rules (agreed with Febryan, 2026-12-07):**
 
-> ⚠ Coating requirements by steel thickness will be configurable and must be checked against the actual ISO 1461 table before publishing — do not hard-code from memory.
-
-### 6.2 `ncr_log.csv` (~400 rows)
-ncr_id, date, batch_id, source (inspection / customer complaint / audit), description (free text, English), defect_category, disposition (rework / regalvanize / use-as-is / scrap), clause (8.7 or 10.2…), capa_id (nullable).
-
-### 6.3 `audit_findings.csv` (~1,500 rows)
-finding_id, audit_date, audit_type (internal / external / supplier), department, finding_text (free text), clause (ISO 9001 clause **number + title only**, e.g. `7.5 Documented information`, `7.1.5 Monitoring and measuring resources`, `8.4 Control of externally provided processes`, `8.5.2 Identification and traceability`, `8.7 Control of nonconforming outputs`, `9.2 Internal audit`, `10.2 Nonconformity and corrective action`), grade (major / minor / OFI), auditor_id.
-
-Realism: ~12–15 clause classes with imbalance, ~5% intentionally ambiguous/noisy labels, different writing styles per auditor (so the model must generalize).
-
-### 6.4 `capa_log.csv` (~200 rows)
-capa_id, source_type (ncr / audit), source_id, opened_date, due_date, closed_date (nullable), root_cause_method (5 Why / fishbone / 8D), root_cause_category (man / machine / method / material / measurement / environment), action_text, status (open / closed / overdue), effectiveness_verified (yes / no / pending).
-
-### 6.5 Document control: `doc_register.csv` + `documents/*.md`
-- 15–20 controlled documents (SOP, work instruction, form), written by us, e.g. *SOP-QA-001 Control of Nonconforming Product*, *WI-PRD-004 Zinc Bath Temperature Control*, *SOP-DC-001 Document Control*.
-- Register columns: doc_id, title, doc_type, owner_dept, revision, effective_date, status (**current / obsolete**), supersedes.
-- ~5 documents have an **obsolete revision with a deliberately different value** (e.g. old temperature range) to test that RAG never cites obsolete content as current.
-- No ISO standard text is copied; clauses are referenced by number and title only.
-
-## 7. Success metrics (targets, to be validated)
-
-| Module | Metric | Target |
+| Condition | Disposition | Action |
 |---|---|---|
-| Defect risk | PR-AUC and recall at fixed precision vs rule baseline | Beats baseline; report honestly if not |
-| Finding classifier | Macro-F1 (clause), macro-F1 (grade), confusion matrix | Fine-tuned model > TF-IDF baseline |
-| Doc Q&A | Hit@5 on ~50 hand-written Q&A pairs; citation correctness; obsolete-revision leak rate | Leak rate = 0 on test set |
-| API | Tests pass; p95 latency documented | — |
+| Bare spot > 10 cm² per spot **or** total > 0.5% of surface area | `reject` | Strip and re-galvanize |
+| Coating below the required minimum (under-thickness) | `redip` | Re-flux and re-dip for an additional 3 minutes (counted as pass, via rework) |
+| Bare spot within the limits above | `repair` | Touch-up (zinc-rich paint, zinc solder or thermal spraying, minimum 100 µm) |
+| None of the above | `accept` | Released |
 
-Note: metrics on synthetic data prove the **pipeline works**, not that the model would perform the same on real plant data. This is stated in the README.
+Because `result` is `fail` for under 1% of batches, it is a poor modelling target. The defect-risk model targets `disposition` instead.
+
+Realism injected: class imbalance, a process shift in bath temperature, Si effect on coating thickness, and (in the messy copy) about 3% missing process readings, x10 decimal-point outliers, thickness recorded in inches, inconsistent category spelling, two date formats and about 1% duplicate rows.
+
+> ⚠ The coating requirement table by steel thickness is a configurable function in `inspections.py`. Its values were written from memory and **must be checked against the ISO 1461 table** before anything is published.
+
+### 6.2 `ncr_log.csv` (~400 rows): not built yet
+
+Columns: ncr_id, date, batch_id, source (inspection / customer complaint / audit), description (free text, English), defect_category, disposition (aligned with 6.1: repair / redip / regalvanize / use-as-is), clause (e.g. 8.7 or 10.2), capa_id (nullable). NCRs for inspection-sourced records must link to real batches with `disposition` of `redip` or `reject`.
+
+### 6.3 `audit_findings.csv`: built
+
+1,500 findings; columns: finding_id, audit_date, audit_type (internal / external / supplier / customer), department, finding_text, clause, grade (minor / major / OFI), auditor_id.
+
+- **12 ISO 9001 clauses**, referenced by number and title only (no standard text), with an uneven frequency (for example `7.5 Documented information` most frequent, `7.1.4 Environment for the operation of processes` least).
+- Text is built from templates with random slots (document codes, equipment, department, counts) and four auditor writing styles.
+- **Deliberate difficulty:** 15% generic wording shared by all clauses, 5% of clause labels swapped with a commonly confused neighbour, auditors agree on `major` wording only about 70% of the time.
+- **OFI** (opportunity for improvement): 12% of findings are written as recommendations ("It is recommended to..."); auditors grade them OFI 90% of the time. (An earlier version assigned OFI at random; see `docs/EVALUATION_LOG.md`.)
+
+### 6.4 `capa_log.csv` (~200 rows): not built yet
+
+Columns: capa_id, source_type (ncr / audit), source_id, opened_date, due_date, closed_date (nullable), root_cause_method (5 Why / fishbone / 8D), root_cause_category (man / machine / method / material / measurement / environment), action_text, status (open / closed / overdue), effectiveness_verified (yes / no / pending). Deadlines should follow the **current** revision of SOP-QA-002 (completion within 30 days, effectiveness verified 90 days after completion).
+
+### 6.5 Document control: built
+
+`data/documents/` (committed):
+
+- **18 controlled documents, 25 revisions, 7 of them obsolete.** Original text written for this project (SOPs and work instructions for surface preparation, zinc bath temperature control, immersion and withdrawal, coating thickness measurement, visual inspection, bare-spot repair, re-dip rework, calibration, document control, internal audit, CAPA, supplier evaluation, and others).
+- `<doc_id>_rev<N>.md`: one markdown file per revision. The text of an obsolete revision is **not** marked "obsolete"; status exists only in the register, so a retriever cannot cheat by reading the text.
+- `doc_register.csv`: doc_id, title, doc_type, owner_dept, revision, effective_date, status (`current` / `obsolete`), obsolete_date, supersedes, file.
+- Seven documents have an obsolete revision with a **deliberately different value** (for example bath temperature 450 to 460 °C in rev 2 versus 445 to 450 °C in rev 3) to test that RAG never cites obsolete content as current.
+- `qa_pairs.csv`: 35 questions with the expected answer from the current revision (`expected_answer`). For 17 of them the old revision gives a different answer, stored in `obsolete_answer`, so a wrong-revision answer can be detected and counted.
+
+## 7. Success metrics and current results
+
+| Module | Metric | Target | Status |
+|---|---|---|---|
+| Defect risk | PR-AUC and recall at fixed precision vs rule baseline, target = `disposition` | Beats baseline; report honestly if not | Not started |
+| Finding classifier | Macro-F1 (clause), macro-F1 (grade), per-class report, confusion matrix | Fine-tuned model beats the TF-IDF baseline | Baseline measured (below); transformer not started |
+| Doc Q&A | Hit@5 on the 35 Q&A pairs, citation correctness, **obsolete leak rate** (answers equal to `obsolete_answer`, out of the 17 that have one) | Leak rate = 0 | Not started |
+| API | Tests pass; p95 latency documented | n/a | Not started |
+
+**Baseline for the audit classifier** (TF-IDF + logistic regression, 75/25 stratified split; details in `docs/EVALUATION_LOG.md`):
+
+| Dataset version | clause macro-F1 / accuracy | grade macro-F1 / accuracy | Status |
+|---|---|---|---|
+| v1 (OFI assigned at random) | 0.819 / 0.808 | 0.46 / 0.787, OFI F1 = 0.00 | Verified on the owner's machine |
+| v2 (OFI-specific wording) | 0.874 / 0.859 | 0.788 / 0.872, major recall 0.462 | Measured during development, **not yet confirmed on the owner's machine** |
+
+**Decision on error costs:** the classifier only suggests and a human reviews every result, so a missed `major` finding costs more than a false alarm. Recall for `major` is therefore favoured: the decision threshold for `major` will be lowered later, and precision and recall will be reported side by side. (Not implemented yet.)
+
+Note: metrics on synthetic data prove the **pipeline works**, not that a model would perform the same on real plant data. Text is template-based, so it is easier than real audit reports. This is stated in the README.
 
 ## 8. Out of scope (MVP)
 User login/roles, real ERP/MES integration, OCR of scanned documents, multi-language, mobile app, automatic writing of CAPA actions without human review.
 
-## 9. Assumptions & risks
+## 9. Assumptions and risks
 | Risk | Mitigation |
 |---|---|
-| Synthetic data too "clean" → unrealistic results | Inject noise, imbalance, ambiguity; document limitations |
-| Scope creep (4 modules) | Each module has a minimal MVP; cut the CI narrative/LLM extras first |
-| Fine-tuning too slow on laptop | Small model (e.g. DistilBERT class) on Apple Silicon (MPS) or free Colab GPU |
+| Synthetic data too "clean", so results look unrealistic | Inject noise, imbalance, ambiguity; check each baseline; document limitations |
+| Template text is easier than real audit reports | State it in the README; do not claim real-world accuracy |
+| Single split and single seed for metrics | Add cross-validation before final numbers; small minority classes (about 50 test findings) make differences noisy |
+| Coating requirement table not yet verified against the standard | Verify against ISO 1461 before publishing |
+| Scope creep (4 modules) | Each module has a minimal MVP; cut the CI narrative and LLM extras first |
+| Fine-tuning too slow on laptop | Small model (DistilBERT class) on Apple Silicon (MPS) or free Colab GPU |
 | LLM cost / API key | Support both a hosted API and a local Ollama model via config |
-| Holidays (Christmas–New Year) | Buffer of ~2 days per step |
+| Holidays (Christmas to New Year) | Buffer of about 2 days per step |
 
-## 10. Planned repository structure (v0.1)
+## 10. Repository structure (v0.2)
 
 ```
 qms-copilot/
-├── pyproject.toml          # dependencies (managed by uv)
-├── .env.example            # config keys, no secrets
+├── pyproject.toml            # dependencies (managed by uv)
+├── uv.lock
 ├── README.md
-├── docs/                   # this brief, ADRs, diagrams
+├── docs/
+│   ├── PROJECT_BRIEF.md      # this brief
+│   └── EVALUATION_LOG.md     # evaluation results, before/after each change
+├── notebooks/                # exploration and practice (outputs cleared before commit)
 ├── data/
-│   ├── raw/                # generated CSVs (gitignored, reproducible)
-│   └── documents/          # synthetic SOP/WI markdown
+│   ├── raw/                  # generated CSVs (gitignored, reproducible)
+│   └── documents/            # synthetic SOP/WI markdown, register, Q&A pairs (committed)
 ├── src/qms_copilot/
-│   ├── config.py
-│   ├── data_gen/           # synthetic data generators
-│   ├── risk/               # QA/QC tabular ML
-│   ├── findings/           # audit/NCR text classifier
-│   ├── docqa/              # RAG pipeline
-│   ├── ci/                 # Pareto, SPC, CAPA metrics
-│   └── api/                # FastAPI app
-└── tests/
+│   ├── clean.py              # cleaning pipeline for messy inspection data
+│   ├── data_gen/             # inspections.py, dirty.py, audit_findings.py, documents.py
+│   ├── risk/                 # planned: QA/QC tabular ML
+│   ├── findings/             # planned: audit/NCR text classifier
+│   ├── docqa/                # planned: RAG pipeline
+│   ├── ci/                   # planned: Pareto, SPC, CAPA metrics
+│   └── api/                  # planned: FastAPI app
+└── tests/                    # planned
 ```
+Also planned: `.env.example` (config keys, no secrets) once an LLM or vector database is configured.
 
-## 11. Step 1 deliverables (7–13 Dec)
-- [ ] Brief reviewed and edited by Febryan
-- [ ] Repo created, `uv` project initialized, first commit
-- [ ] Generators for the 4 datasets + document set, each with a validation check
+## 11. Step 1 deliverables (7 to 13 Dec)
+- [x] Brief reviewed and edited by Febryan
+- [x] Repo created, `uv` project initialized, first commit, pushed to GitHub
+- [ ] Generators for the datasets, each with a validation check
+  - [x] `inspections` (clean + messy copy)
+  - [x] `audit_findings`
+  - [x] controlled documents, register and Q&A pairs
+  - [ ] `ncr_log`
+  - [ ] `capa_log`
+- [x] `clean.py` restores the messy inspection data (checked against the clean answer key)
+- [ ] Confirm audit baseline v2 numbers on Febryan's machine and update `docs/EVALUATION_LOG.md`
+- [ ] Add a small, repeatable script/test for the baseline and for the obsolete-revision check on retrieval
 - [ ] Data README describing how and why each dataset is synthetic
-- [ ] CV v1 aimed at QA/QC Engineer + QMS/Quality Systems + CI roles; shortlist of 15–20 openings
+- [ ] CV v1 aimed at QA/QC Engineer + QMS/Quality Systems + CI roles
+- [ ] Shortlist of 15 to 20 openings
