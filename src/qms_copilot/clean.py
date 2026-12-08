@@ -77,3 +77,4 @@ def clean_inspections(df: pd.DataFrame) -> pd.DataFrame:
     df = fix_outliers(df)
     df = handle_missing(df)
     return df
+# %%
