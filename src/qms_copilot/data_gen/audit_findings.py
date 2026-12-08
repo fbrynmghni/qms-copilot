@@ -13,6 +13,8 @@ AUDIT_SEED = SEED + 2
 N_FINDINGS = 1500
 LABEL_NOISE = 0.05  # share of findings whose clause label is a plausible-but-wrong neighbour
 GENERIC_RATE = 0.15  # share of findings written in generic wording shared by all clauses
+OFI_RATE = 0.12      # share of findings that are opportunities for improvement (recommendation wording)
+OFI_AGREEMENT = 0.9  # auditors grade an OFI-worded finding as OFI 90% of the time (else minor)
 
 # clause -> relative frequency in the audit programme
 CLAUSE_WEIGHTS = {
@@ -136,6 +138,58 @@ GENERIC_TEMPLATES = [
     "No objective evidence was available for the activity observed in {dept}.",
 ]
 
+# Opportunity-for-improvement wording: recommendations, not violations.
+OFI_TEMPLATES = {
+    "7.5 Documented information": [
+        "It is recommended to simplify the layout of {doc} so that operators at {dept} can find the current revision faster.",
+        "The document numbering scheme could be improved to avoid confusion between similar procedures such as {doc}.",
+    ],
+    "7.1.5 Monitoring and measuring resources": [
+        "It is recommended to add a calibration due-date reminder for the {equip} used in {dept}.",
+        "Consider adding a daily verification check for the {equip} to detect drift earlier.",
+    ],
+    "8.5.1 Control of production and service provision": [
+        "It is recommended to display the bath temperature window at the {dept} line so operators can react sooner.",
+        "The pre-start checklist in {dept} could be improved by adding a photo example of acceptable surface finish.",
+    ],
+    "8.7 Control of nonconforming outputs": [
+        "Consider using colour-coded hold tags in {dept} to make nonconforming product easier to recognise.",
+        "It is recommended to create a dedicated segregation area for rejected items near {dept}.",
+    ],
+    "10.2 Nonconformity and corrective action": [
+        "It is recommended to use a standard 5-Why template for root cause analysis in {dept}.",
+        "The corrective action tracking could be improved by adding automatic reminders before the due date.",
+    ],
+    "8.4 Control of externally provided processes": [
+        "Consider including delivery performance in the supplier evaluation used by {dept}.",
+        "It is recommended to share inspection feedback with the zinc supplier on a regular basis.",
+    ],
+    "8.5.2 Identification and traceability": [
+        "It is recommended to use barcode labels for heat numbers in {dept} instead of handwritten tags.",
+        "Traceability could be improved by linking the zinc bath analysis record directly to the batch number.",
+    ],
+    "7.2 Competence": [
+        "It is recommended to add a short refresher course on coating thickness measurement for staff in {dept}.",
+        "The competence matrix could be improved by showing planned training dates for {dept}.",
+    ],
+    "9.2 Internal audit": [
+        "Consider rotating internal auditors between areas to bring a fresh perspective to {dept}.",
+        "It is recommended to include a short debrief with the auditee after each internal audit.",
+    ],
+    "9.1.1 Monitoring, measurement, analysis and evaluation": [
+        "It is recommended to present the monthly rejection rate as a trend chart in {dept}.",
+        "The KPI dashboard could be improved by separating rework from final rejection.",
+    ],
+    "6.1 Actions to address risks and opportunities": [
+        "Consider reviewing the risk register for {dept} together with the operators on a six-monthly basis.",
+        "It is recommended to link each identified risk to a named owner in {dept}.",
+    ],
+    "7.1.4 Environment for the operation of processes": [
+        "It is recommended to improve lighting at the inspection station in {dept} with daylight-type lamps.",
+        "Housekeeping in {dept} could be improved by adding a weekly 5S walk-through.",
+    ],
+}
+
 EQUIPMENT = ["magnetic thickness gauge", "bath thermometer", "digital caliper", "hydrometer", "pH meter", "weighing scale"]
 MAJOR_HINTS = ["released to the customer", "recurred", "could not be traced", "not effective", "without a hold tag", "no valid calibration", "expired"]
 STYLES = {  # auditors write differently; the model must generalise across them
@@ -156,13 +210,14 @@ def _fill(template: str, rng: np.random.Generator) -> str:
     )
 
 
-def _grade(text: str, rng: np.random.Generator) -> str:
-    """Grade follows severity hints in the text, with auditor disagreement."""
-    major = any(h in text for h in MAJOR_HINTS)
+def _grade(text: str, is_ofi: bool, rng: np.random.Generator) -> str:
+    """OFI-worded findings are mostly graded OFI; others follow severity hints, with auditor disagreement."""
     r = rng.random()
-    if major:
+    if is_ofi:
+        return "OFI" if r < OFI_AGREEMENT else "minor"
+    if any(h in text for h in MAJOR_HINTS):
         return "major" if r < 0.7 else "minor"
-    return "minor" if r < 0.8 else ("OFI" if r < 0.93 else "major")
+    return "minor" if r < 0.9 else "major"
 
 
 def generate_findings(n: int, rng: np.random.Generator) -> pd.DataFrame:
@@ -172,11 +227,17 @@ def generate_findings(n: int, rng: np.random.Generator) -> pd.DataFrame:
 
     texts, grades = [], []
     for clause, aud in zip(true_clause, auditor):
-        pool = GENERIC_TEMPLATES if rng.random() < GENERIC_RATE else TEMPLATES[clause]
+        is_ofi = rng.random() < OFI_RATE
+        if is_ofi:
+            pool = OFI_TEMPLATES[clause]
+        elif rng.random() < GENERIC_RATE:
+            pool = GENERIC_TEMPLATES
+        else:
+            pool = TEMPLATES[clause]
         base = _fill(rng.choice(pool), rng)
         text = STYLES[aud](base, rng)
         texts.append(text)
-        grades.append(_grade(text, rng))
+        grades.append(_grade(text, is_ofi, rng))
 
     # label noise: a few findings carry the clause of a confusable neighbour
     labeled = np.array(true_clause, dtype=object)
