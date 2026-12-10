@@ -82,3 +82,5 @@ if __name__ == "__main__":
     out_path = RAW_DIR / "capa_log.csv"
     capa.to_csv(out_path, index=False, date_format="%Y-%m-%d")
     print(f"Saved {len(capa)} rows to {out_path}")
+
+# %%
