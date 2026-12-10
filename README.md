@@ -72,7 +72,7 @@ uv run python -m qms_copilot.data_gen.documents       # data/documents/*.md, doc
 
 All generators are seeded (`SEED=42`), so reruns give the same data.
 
-Last observed output on the author's runs: dispositions accept 4,488 / repair 279 / redip 190 / reject 43; documents: 18 documents, 25 revisions (7 obsolete), 35 Q&A pairs.
+Expected output (seed 42): dispositions accept 4,488 / redip 279 / repair 190 / reject 43; documents: 18 documents, 25 revisions (7 obsolete), 35 Q&A pairs.
 
 Clean the messy inspection file:
 
@@ -138,4 +138,3 @@ src/qms_copilot/
 notebooks/              cleaning practice notebook
 docs/                   PROJECT_BRIEF.md, EVALUATION_LOG.md
 data/                   generated data (raw/, documents/)
-```
