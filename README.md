@@ -1,28 +1,75 @@
 # QMS Audit & Document Control Copilot
 
-A work-in-progress portfolio project that applies machine learning and retrieval (RAG) to quality management work: audit findings, controlled documents, and QA/QC inspection records.
+An AI assistant for quality management teams: it helps classify audit findings, answer questions from controlled documents using only the current revision, and spot quality trends.
 
-> **Status (2026-12-08): early development. All data is synthetic. Nothing here is production-ready.**
-> Built so far: the synthetic data generators, a data-cleaning pipeline, and a first audit-finding baseline. The ML models, RAG, API and deployment are planned, not built.
+> **Status (2026-12-10): work in progress. All data is synthetic. Nothing here is production-ready.**
+> Built: synthetic data generators (inspections, audit findings, controlled documents, NCR log, CAPA log) and a data-cleaning pipeline. Planned, not built: ML models, RAG, API, deployment.
 
-## Problem
+**Demo:** coming soon (a short video and a live link once the app runs end to end).
 
-Quality teams in manufacturing handle three recurring pains:
+The README has three parts. Part 1 is for everyone, Part 2 is for business readers, Part 3 is for engineers.
 
-1. **Audit findings** are written in free text and must be mapped to an ISO 9001 clause and a grade (major / minor / OFI). This is slow and inconsistent between auditors.
-2. **Controlled documents** change revision. People still quote obsolete revisions (for example an old bath temperature window), which is an audit finding waiting to happen.
-3. **Inspection and NCR data** is messy (mixed units, duplicates, typos), which makes defect-risk and SPC analysis unreliable.
+---
 
-## Solution (planned modules)
+# Part 1. In plain language
 
-| Module | What it will do |
+## What problem does this solve?
+
+Every factory that follows a quality standard (ISO 9001) keeps a lot of paperwork: procedures, audit reports, defect reports and corrective actions. Three things regularly go wrong:
+
+1. **Auditors write findings in free text.** Someone then has to decide which part of the standard it relates to and how serious it is. This is slow, and two people may decide differently.
+2. **Procedures change, but people quote the old version.** For example, the zinc bath temperature range was changed, and an operator still follows the old page. In an audit, that becomes a finding.
+3. **Quality data is messy.** Units are mixed, rows are duplicated, values are mistyped. Trends are hard to trust.
+
+## What does the tool do?
+
+| Question a person asks | What the tool does |
 |---|---|
-| Audit-finding classifier | Suggest ISO 9001 clause and grade for a finding. A human reviews every suggestion. |
-| Document Q&A (RAG) | Answer questions from controlled documents, using only the current revision, with citations. |
-| QA/QC defect-risk model | Predict re-dip / reject risk of a galvanizing batch before measurement. |
-| CI / SPC summary | I-MR charts and Cpk on process data, plus a CAPA trend view. |
+| "What clause and how serious is this audit finding?" | Suggests a clause and a grade. A person always reviews the suggestion. |
+| "What is the current bath temperature range?" | Answers from the current revision of the procedure and shows its source. It must not answer from an obsolete revision. |
+| "Which batches are likely to fail?" | Estimates defect risk before measurement, so the team can check high-risk batches first. |
+| "Are we getting better or worse?" | Shows trends in defects, nonconformities and corrective actions. |
 
-The fictional setting is a hot-dip galvanizing plant ("Plant G"). No real company data is used.
+## How it works, step by step (user flow)
+
+```mermaid
+flowchart TD
+    A[Auditor writes a finding] --> B[Tool suggests clause and grade]
+    B --> C{Quality officer reviews}
+    C -->|accept or edit| D[Finding saved]
+    D --> E[Nonconformity report raised if major]
+    E --> F[Corrective action opened with a 30-day deadline]
+    F --> G[Action completed]
+    G --> H[Effectiveness checked after 90 days]
+    H -->|worked| I[Closed]
+    H -->|did not work| F
+
+    Q[Staff asks a question about a procedure] --> R[Tool searches current revisions only]
+    R --> S[Answer with source and revision number]
+```
+
+This flow shows what a person does with the tool. The technical architecture is in Part 3 and is a different diagram.
+
+## The example company
+
+All data describes a fictional hot-dip galvanizing plant ("Plant G"), where steel is coated in zinc. No real company data is used.
+
+---
+
+# Part 2. Why it matters (business view)
+
+These are the goals the design is aimed at. **None of them has been measured yet**, because the models are not built.
+
+- **Less time classifying findings.** The model only suggests. A person decides, so the time saved would come from not starting at a blank field.
+- **Fewer obsolete-document mistakes.** The key measure will be the *obsolete leak rate*: how often the system answers from an old revision. The test set already contains an old and a current answer for each question.
+- **Earlier warning of defects.** The risk model aims to flag likely rework before measurement. It is a screening aid, not a replacement for inspection.
+- **Visible follow-through on corrective actions.** The synthetic data already shows the kind of signals a manager would watch: share of actions completed late and actions reopened after failing the effectiveness check.
+
+Design choice with a business reason: for serious (major) findings, a missed case costs more than a false alarm, so the classifier will favour recall for that class.
+
+---
+
+# Part 3. Technical details
 
 ## Architecture
 
@@ -36,6 +83,9 @@ flowchart LR
         G2[audit_findings generator]
         G3[documents generator]
         G2 --> B1[TF-IDF + LogReg baseline]
+        G1 --> N1[ncr_log generator]
+        G2 --> N1
+        N1 --> P1[capa_log generator]
     end
     subgraph planned[Planned]
         C1 -.-> M1[defect-risk model]
@@ -44,6 +94,7 @@ flowchart LR
         M1 -.-> A[FastAPI]
         M2 -.-> A
         R1 -.-> A
+        P1 -.-> CI[CI / SPC summary]
         A -.-> DEP[Docker + deploy]
     end
     style planned stroke-dasharray: 5 5
@@ -61,18 +112,20 @@ uv sync
 
 ## Run the data generators
 
-Order matters: `dirty` reads the file that `inspections` writes.
+Order matters: later generators read files written by earlier ones.
 
 ```bash
 uv run python -m qms_copilot.data_gen.inspections     # data/raw/inspections_clean.csv (5,000 batches)
 uv run python -m qms_copilot.data_gen.dirty           # messy copy (5,050 rows with duplicates)
 uv run python -m qms_copilot.data_gen.audit_findings  # data/raw/audit_findings.csv (1,500 rows)
 uv run python -m qms_copilot.data_gen.documents       # data/documents/*.md, doc_register.csv, qa_pairs.csv
+uv run python -m qms_copilot.data_gen.ncr_log         # data/raw/ncr_log.csv (546 rows)
+uv run python -m qms_copilot.data_gen.capa_log        # data/raw/capa_log.csv (333 rows)
 ```
 
 All generators are seeded (`SEED=42`), so reruns give the same data.
 
-Expected output (seed 42): dispositions accept 4,488 / redip 279 / repair 190 / reject 43; documents: 18 documents, 25 revisions (7 obsolete), 35 Q&A pairs.
+Expected output (seed 42): dispositions accept 4,488 / redip 279 / repair 190 / reject 43; documents: 18 documents, 25 revisions (7 obsolete), 35 Q&A pairs; NCR log 546 rows (43 reject, 279 redip, 224 audit major), 333 needing CAPA.
 
 Clean the messy inspection file:
 
@@ -89,10 +142,11 @@ The pipeline normalises categories and dates, drops duplicates, converts inch va
 | Inspections generator + dirty data + `clean.py` | Built |
 | Audit findings generator + TF-IDF baseline | Built (v2 numbers not yet confirmed, see below) |
 | Controlled documents generator (18 docs, 25 revisions, 35 Q&A) | Built |
-| NCR log and CAPA log generators | Not built |
+| NCR log and CAPA log generators | Built |
 | Defect-risk model | Not built |
 | Hugging Face classifier | Not built |
 | RAG + vector DB | Not built |
+| CI / SPC summary | Not built |
 | FastAPI, tests, Docker, deployment | Not built |
 
 ## Evaluation results
@@ -101,7 +155,7 @@ Full detail is in [docs/EVALUATION_LOG.md](docs/EVALUATION_LOG.md).
 
 - **Audit findings, v1 (verified on the author's machine):** the baseline looked fine on accuracy but the per-class report showed OFI F1 = 0.00. Cause: OFI labels were random in the generator, so there was nothing to learn. A majority-class baseline sits at about 0.745 accuracy and about 0.285 macro-F1, which is why macro-F1 and per-class reports are used instead of accuracy alone.
 - **Audit findings, v2 (OFI generation fixed): NOT yet confirmed on the author's machine.** The numbers in the log were measured in a separate sandbox and are marked as such. Treat them as provisional until re-run.
-- **RAG obsolete-leak check:** the Q&A set holds both an `expected_answer` and an `obsolete_answer` per question. The metric will be how often the system returns the obsolete one. Not measured yet because RAG is not built.
+- **RAG obsolete-leak check:** each Q&A pair holds an `expected_answer` and an `obsolete_answer`. The metric will be how often the system returns the obsolete one. Not measured yet because RAG is not built.
 
 ## Design decisions
 
@@ -109,6 +163,7 @@ Full detail is in [docs/EVALUATION_LOG.md](docs/EVALUATION_LOG.md).
 - **No leakage.** Coating thickness is not used as a feature for a model that predicts before measurement.
 - **Spec limits vs plausibility limits.** The bath spec window is 445-450 C, but the cleaning plausibility limit stays wide (below 500 C). An out-of-spec reading is signal for SPC, not an outlier to delete.
 - **Process shift.** The generator includes a +3 C step shift from 2026-08-01 for SPC practice.
+- **NCR and CAPA rules.** NCRs come from redip/reject batches and major audit findings. A CAPA is required for every major NCR and for a minor NCR that repeats 8 or more times within 14 days with the same root cause. CAPA due date follows SOP-QA-002 rev 3 (30 days) and an effectiveness check 90 days after completion.
 - **Recall first for `major` (planned).** A human reviews every suggestion, so a missed major finding costs more than a false alarm. Not implemented yet.
 
 ## Limitations
@@ -116,16 +171,17 @@ Full detail is in [docs/EVALUATION_LOG.md](docs/EVALUATION_LOG.md).
 - All data is synthetic and generated from templates, so results will not transfer to real audit text.
 - The audit baseline uses a single train/test split, so scores have no confidence interval.
 - The coating thickness requirement table in the generator is **unverified** against ISO 1461.
+- NCR and CAPA thresholds (recurrence rule, lateness, effectiveness rate) are assumptions chosen for the simulation, not industry statistics.
 - ISO 9001 clauses are referenced by number and title only; no standard text is reproduced.
 - No automated tests yet.
 
 ## Roadmap
 
-1. NCR and CAPA log generators, linked to re-dip/reject batches and audit findings.
-2. Repeatable baseline and obsolete-check scripts, plus tests.
-3. Defect-risk model and Hugging Face classifier (DistilBERT class), with a lowered threshold for `major`.
-4. RAG with a vector DB and revision-status filtering; measure the obsolete leak rate.
-5. FastAPI service, Docker, deployment, portfolio page and write-up.
+1. Repeatable baseline and obsolete-check scripts, plus tests.
+2. Defect-risk model and Hugging Face classifier (DistilBERT class), with a lowered threshold for `major`.
+3. RAG with a vector DB and revision-status filtering; measure the obsolete leak rate.
+4. CI / SPC summary (I-MR, Cpk, CAPA on-time rate).
+5. FastAPI service, Docker, deployment, demo video and live link, portfolio page and write-up.
 
 Planned timeline: 2026-12-07 to 2027-01-24.
 
@@ -134,7 +190,8 @@ Planned timeline: 2026-12-07 to 2027-01-24.
 ```
 src/qms_copilot/
   clean.py              cleaning pipeline for inspections
-  data_gen/             inspections, dirty, audit_findings, documents
+  data_gen/             inspections, dirty, audit_findings, documents, ncr_log, capa_log
 notebooks/              cleaning practice notebook
 docs/                   PROJECT_BRIEF.md, EVALUATION_LOG.md
 data/                   generated data (raw/, documents/)
+```
