@@ -59,5 +59,4 @@ if __name__ == "__main__":
         r = evaluate(name, model, X_test, y_test)
         print(f"{r['model']:9s} acc={r['accuracy']:.3f} precision={r['precision']:.3f} "
               f"recall={r['recall']:.3f} pr_auc={r['pr_auc']:.3f} roc_auc={r['roc_auc']:.3f}")
-
-# %%
+        

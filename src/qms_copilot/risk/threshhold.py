@@ -44,3 +44,4 @@ if __name__ == "__main__":
         print(f"{name:9s} threshold={thr:.3f} test recall={recall_score(y_test, pred):.3f} "
               f"precision={precision_score(y_test, pred, zero_division=0):.3f} "
               f"flagged={pred.mean():.1%} of batches")
+        
