@@ -3,7 +3,7 @@
 An AI assistant for quality management teams: it helps classify audit findings, answer questions from controlled documents using only the current revision, and spot quality trends.
 
 > **Status (2026-12-10): work in progress. All data is synthetic. Nothing here is production-ready.**
-> Built: synthetic data generators (inspections, audit findings, controlled documents, NCR log, CAPA log) and a data-cleaning pipeline. Planned, not built: ML models, RAG, API, deployment.
+> Built: synthetic data generators (inspections, audit findings, controlled documents, NCR log, CAPA log), a data-cleaning pipeline, an audit-finding baseline, and a first defect-risk model with a recall-first threshold. Planned, not built: Hugging Face classifier, RAG, API, deployment.
 
 **Demo:** coming soon (a short video and a live link once the app runs end to end).
 
@@ -84,11 +84,11 @@ flowchart LR
         G3[documents generator]
         G2 --> B1[TF-IDF + LogReg baseline]
         G1 --> N1[ncr_log generator]
+        C1 --> M1[defect-risk baseline + threshold]
         G2 --> N1
         N1 --> P1[capa_log generator]
     end
     subgraph planned[Planned]
-        C1 -.-> M1[defect-risk model]
         B1 -.-> M2[HF classifier]
         G3 -.-> R1[vector DB + RAG]
         M1 -.-> A[FastAPI]
@@ -123,6 +123,20 @@ uv run python -m qms_copilot.data_gen.ncr_log         # data/raw/ncr_log.csv (54
 uv run python -m qms_copilot.data_gen.capa_log        # data/raw/capa_log.csv (333 rows)
 ```
 
+Run the defect-risk baseline and threshold (after the inspections generator):
+
+```bash
+uv run python -m qms_copilot.risk.baseline
+uv run python -m qms_copilot.risk.threshold
+uv run python -m qms_copilot.risk.cv
+```
+
+Run the tests:
+
+```bash
+uv run pytest -q
+```
+
 All generators are seeded (`SEED=42`), so reruns give the same data.
 
 Expected output (seed 42): dispositions accept 4,488 / redip 279 / repair 190 / reject 43; documents: 18 documents, 25 revisions (7 obsolete), 35 Q&A pairs; NCR log 546 rows (43 reject, 279 redip, 224 audit major), 333 needing CAPA.
@@ -143,7 +157,7 @@ The pipeline normalises categories and dates, drops duplicates, converts inch va
 | Audit findings generator + TF-IDF baseline | Built (v2 numbers not yet confirmed, see below) |
 | Controlled documents generator (18 docs, 25 revisions, 35 Q&A) | Built |
 | NCR log and CAPA log generators | Built |
-| Defect-risk model | Not built |
+| Defect-risk model (logistic regression, gradient boosting, recall-first threshold) | Built and verified on the author's machine (baseline, threshold); cross-validation script added; 3 tests on features and target. No saved model or API yet |
 | Hugging Face classifier | Not built |
 | RAG + vector DB | Not built |
 | CI / SPC summary | Not built |
@@ -155,6 +169,7 @@ Full detail is in [docs/EVALUATION_LOG.md](docs/EVALUATION_LOG.md).
 
 - **Audit findings, v1 (verified on the author's machine):** the baseline looked fine on accuracy but the per-class report showed OFI F1 = 0.00. Cause: OFI labels were random in the generator, so there was nothing to learn. A majority-class baseline sits at about 0.745 accuracy and about 0.285 macro-F1, which is why macro-F1 and per-class reports are used instead of accuracy alone.
 - **Audit findings, v2 (OFI generation fixed): NOT yet confirmed on the author's machine.** The numbers in the log were measured in a separate sandbox and are marked as such. Treat them as provisional until re-run.
+- **Defect-risk model (seed 42, verified on the author's machine):** target is batch rework (redip or reject), 6.4% of batches. Always predicting "no rework" scores 0.936 accuracy, so accuracy is not used. Logistic regression reaches PR-AUC 0.348 against a 0.064 floor. With a recall-first threshold chosen on train data, test recall is 0.73-0.75 while flagging about 30% of batches, with precision about 0.16. The signal is real but moderate. The test set has only about 64 positive batches, so the numbers move with the seed. Repeated 5-fold cross-validation (15 splits, verified on the author's machine) gives PR-AUC 0.333 +/- 0.056 for logistic regression and 0.331 +/- 0.055 for gradient boosting: the two models cannot be told apart, so the simpler logistic regression is preferred.
 - **RAG obsolete-leak check:** each Q&A pair holds an `expected_answer` and an `obsolete_answer`. The metric will be how often the system returns the obsolete one. Not measured yet because RAG is not built.
 
 ## Design decisions
@@ -164,21 +179,23 @@ Full detail is in [docs/EVALUATION_LOG.md](docs/EVALUATION_LOG.md).
 - **Spec limits vs plausibility limits.** The bath spec window is 445-450 C, but the cleaning plausibility limit stays wide (below 500 C). An out-of-spec reading is signal for SPC, not an outlier to delete.
 - **Process shift.** The generator includes a +3 C step shift from 2026-08-01 for SPC practice.
 - **NCR and CAPA rules.** NCRs come from redip/reject batches and major audit findings. A CAPA is required for every major NCR and for a minor NCR that repeats 8 or more times within 14 days with the same root cause. CAPA due date follows SOP-QA-002 rev 3 (30 days) and an effectiveness check 90 days after completion.
+- **Recall first for defect risk.** Missing a batch that needs rework is worse than an extra check, so the threshold is chosen for recall on cross-validated train predictions, then applied once to the test set.
 - **Recall first for `major` (planned).** A human reviews every suggestion, so a missed major finding costs more than a false alarm. Not implemented yet.
 
 ## Limitations
 
 - All data is synthetic and generated from templates, so results will not transfer to real audit text.
-- The audit baseline uses a single train/test split, so scores have no confidence interval.
+- The audit baseline and the defect-risk model each use a single train/test split, so scores have no confidence interval.
+- The cost of an extra inspection versus a missed rework batch is not quantified, so the threshold is a setting to be tuned, not a fixed answer.
 - The coating thickness requirement table in the generator is **unverified** against ISO 1461.
 - NCR and CAPA thresholds (recurrence rule, lateness, effectiveness rate) are assumptions chosen for the simulation, not industry statistics.
 - ISO 9001 clauses are referenced by number and title only; no standard text is reproduced.
-- No automated tests yet.
+- Automated tests cover only the defect-risk features and target so far (3 tests, run with `uv run pytest`).
 
 ## Roadmap
 
 1. Repeatable baseline and obsolete-check scripts, plus tests.
-2. Defect-risk model and Hugging Face classifier (DistilBERT class), with a lowered threshold for `major`.
+2. Save the defect-risk model and expose it through the API. Then the Hugging Face classifier (DistilBERT class), with a lowered threshold for `major`.
 3. RAG with a vector DB and revision-status filtering; measure the obsolete leak rate.
 4. CI / SPC summary (I-MR, Cpk, CAPA on-time rate).
 5. FastAPI service, Docker, deployment, demo video and live link, portfolio page and write-up.
@@ -191,6 +208,8 @@ Planned timeline: 2026-12-07 to 2027-01-24.
 src/qms_copilot/
   clean.py              cleaning pipeline for inspections
   data_gen/             inspections, dirty, audit_findings, documents, ncr_log, capa_log
+  risk/                 data (features, target, leakage check), baseline, threshold, cv
+tests/                  pytest tests for risk features and target
 notebooks/              cleaning practice notebook
 docs/                   PROJECT_BRIEF.md, EVALUATION_LOG.md
 data/                   generated data (raw/, documents/)
