@@ -57,3 +57,31 @@ Grade, per class (test set, 375 findings):
 - Text is template-based, so it is easier than real audit reports.
 - Metrics from one split and one seed; no cross-validation yet.
 - Sample sizes per minority class are small (48 to 52 test findings), so small differences are noise.
+
+## Defect-risk model (batch rework), 2026-12-10
+
+**Status: measured in the author's sandbox with seed 42. To be re-run and confirmed on Febryan's machine, then replace this note.**
+
+Target: batch needed rework (disposition `redip` or `reject`), 322 of 5,000 batches (6.4%). Features: product type, steel thickness, Si content, bath temperature, immersion time, withdrawal speed, surface area, month. Coating and inspection columns are excluded as leakage (checked by an assertion in `risk/data.py`). Split: 80/20 stratified, test set 1,000 batches (about 64 positives).
+
+| Model | Accuracy | Precision | Recall | PR-AUC | ROC-AUC |
+|---|---|---|---|---|---|
+| Majority class | 0.936 | 0.000 | 0.000 | 0.064 | 0.500 |
+| Logistic regression (balanced) | 0.738 | 0.161 | 0.734 | 0.348 | 0.813 |
+| Gradient boosting | 0.937 | 0.526 | 0.156 | 0.347 | 0.796 |
+
+At threshold 0.5. The recall gap between the two models is mostly a threshold effect, not model quality.
+
+Recall-first threshold (chosen on cross-validated train predictions, target recall 0.80, applied once to test):
+
+| Model | Threshold | Test recall | Test precision | Batches flagged |
+|---|---|---|---|---|
+| Logistic regression | 0.496 | 0.734 | 0.160 | 29.4% |
+| Gradient boosting | 0.011 | 0.750 | 0.145 | 33.0% |
+
+Takeaways:
+- Accuracy is misleading here: always predicting "no rework" scores 0.936.
+- The signal is real but moderate: PR-AUC about 0.35 against a 0.064 floor. Flagging about 30% of batches catches about 75% of rework batches, roughly 2.5 times better than random flagging.
+- Recall target 0.80 on train became 0.73-0.75 on test: thresholds do not transfer exactly.
+
+Limitations: one split with about 64 positives, so the numbers move with the seed; synthetic data with noise set by the generator; no cross-validated confidence intervals yet; cost of extra inspection versus missed rework not quantified. Decision (Febryan, 2026-12-10): missing a problem batch is worse than a false alarm, so recall comes first.
