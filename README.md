@@ -131,6 +131,12 @@ uv run python -m qms_copilot.risk.threshold
 uv run python -m qms_copilot.risk.cv
 ```
 
+Run the audit-finding baseline (after the audit_findings generator):
+
+```bash
+uv run python -m qms_copilot.findings.baseline
+```
+
 Run the tests:
 
 ```bash
@@ -154,7 +160,7 @@ The pipeline normalises categories and dates, drops duplicates, converts inch va
 | Module | Status |
 |---|---|
 | Inspections generator + dirty data + `clean.py` | Built |
-| Audit findings generator + TF-IDF baseline | Built (v2 numbers not yet confirmed, see below) |
+| Audit findings generator + TF-IDF baseline | Built and verified on the author's machine |
 | Controlled documents generator (18 docs, 25 revisions, 35 Q&A) | Built |
 | NCR log and CAPA log generators | Built |
 | Defect-risk model (logistic regression, gradient boosting, recall-first threshold) | Built and verified on the author's machine (baseline, threshold); cross-validation script added; 3 tests on features and target. No saved model or API yet |
@@ -168,7 +174,7 @@ The pipeline normalises categories and dates, drops duplicates, converts inch va
 Full detail is in [docs/EVALUATION_LOG.md](docs/EVALUATION_LOG.md).
 
 - **Audit findings, v1 (verified on the author's machine):** the baseline looked fine on accuracy but the per-class report showed OFI F1 = 0.00. Cause: OFI labels were random in the generator, so there was nothing to learn. A majority-class baseline sits at about 0.745 accuracy and about 0.285 macro-F1, which is why macro-F1 and per-class reports are used instead of accuracy alone.
-- **Audit findings, v2 (OFI generation fixed): NOT yet confirmed on the author's machine.** The numbers in the log were measured in a separate sandbox and are marked as such. Treat them as provisional until re-run.
+- **Audit findings, v2 (OFI generation fixed, verified on the author's machine):** clause macro-F1 0.874, grade macro-F1 0.788. Major recall is only 0.462 (24 of 52), so every suggestion needs human review.
 - **Defect-risk model (seed 42, verified on the author's machine):** target is batch rework (redip or reject), 6.4% of batches. Always predicting "no rework" scores 0.936 accuracy, so accuracy is not used. Logistic regression reaches PR-AUC 0.348 against a 0.064 floor. With a recall-first threshold chosen on train data, test recall is 0.73-0.75 while flagging about 30% of batches, with precision about 0.16. The signal is real but moderate. The test set has only about 64 positive batches, so the numbers move with the seed. Repeated 5-fold cross-validation (15 splits, verified on the author's machine) gives PR-AUC 0.333 +/- 0.056 for logistic regression and 0.331 +/- 0.055 for gradient boosting: the two models cannot be told apart, so the simpler logistic regression is preferred.
 - **RAG obsolete-leak check:** each Q&A pair holds an `expected_answer` and an `obsolete_answer`. The metric will be how often the system returns the obsolete one. Not measured yet because RAG is not built.
 
@@ -190,7 +196,7 @@ Full detail is in [docs/EVALUATION_LOG.md](docs/EVALUATION_LOG.md).
 - The coating thickness requirement table in the generator is **unverified** against ISO 1461.
 - NCR and CAPA thresholds (recurrence rule, lateness, effectiveness rate) are assumptions chosen for the simulation, not industry statistics.
 - ISO 9001 clauses are referenced by number and title only; no standard text is reproduced.
-- Automated tests cover only the defect-risk features and target so far (3 tests, run with `uv run pytest`).
+- Automated tests cover only the defect-risk features and target and the audit baseline so far (6 tests, run with `uv run pytest`).
 
 ## Roadmap
 
@@ -209,7 +215,8 @@ src/qms_copilot/
   clean.py              cleaning pipeline for inspections
   data_gen/             inspections, dirty, audit_findings, documents, ncr_log, capa_log
   risk/                 data (features, target, leakage check), baseline, threshold, cv
-tests/                  pytest tests for risk features and target
+  findings/             TF-IDF baseline for audit findings
+tests/                  pytest tests for the risk features and target, and the audit baseline
 notebooks/              cleaning practice notebook
 docs/                   PROJECT_BRIEF.md, EVALUATION_LOG.md
 data/                   generated data (raw/, documents/)

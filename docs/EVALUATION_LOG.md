@@ -32,7 +32,7 @@ scikit-learn raised `UndefinedMetricWarning` because the model **never predicted
 
 Change: 12% of findings are written in recommendation style ("It is recommended to...", "Consider..."), per clause; auditors grade those as OFI 90% of the time, otherwise minor. Non-OFI findings are minor or major only; major is tied to severity wording.
 
-Measured by Claude in a separate environment (same split and model). **To be re-run and confirmed by Febryan, then replace this note.**
+Confirmed by Febryan on 2026-12-22 with `uv run python -m qms_copilot.findings.baseline`. Of 52 major findings, 24 were found and 28 were predicted as minor.
 
 | Target | Macro-F1 | Accuracy |
 |---|---|---|
@@ -60,7 +60,7 @@ Grade, per class (test set, 375 findings):
 
 ## Defect-risk model (batch rework), 2026-12-10
 
-**Status: measured in the author's sandbox with seed 42. To be re-run and confirmed on Febryan's machine, then replace this note.**
+**Status: confirmed on Febryan's machine (seed 42).**
 
 Target: batch needed rework (disposition `redip` or `reject`), 322 of 5,000 batches (6.4%). Features: product type, steel thickness, Si content, bath temperature, immersion time, withdrawal speed, surface area, month. Coating and inspection columns are excluded as leakage (checked by an assertion in `risk/data.py`). Split: 80/20 stratified, test set 1,000 batches (about 64 positives).
 

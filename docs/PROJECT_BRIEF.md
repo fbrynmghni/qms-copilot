@@ -163,7 +163,7 @@ Columns: capa_id, source_type (ncr / audit), source_id, opened_date, due_date, c
 | Dataset version | clause macro-F1 / accuracy | grade macro-F1 / accuracy | Status |
 |---|---|---|---|
 | v1 (OFI assigned at random) | 0.819 / 0.808 | 0.46 / 0.787, OFI F1 = 0.00 | Verified on the owner's machine |
-| v2 (OFI-specific wording) | 0.874 / 0.859 | 0.788 / 0.872, major recall 0.462 | Measured during development, **not yet confirmed on the owner's machine** |
+| v2 (OFI-specific wording) | 0.874 / 0.859 | 0.788 / 0.872, major recall 0.462 | Verified on the owner's machine |
 
 **Decision on error costs:** the classifier only suggests and a human reviews every result, so a missed `major` finding costs more than a false alarm. Recall for `major` is therefore favoured: the decision threshold for `major` will be lowered later, and precision and recall will be reported side by side. (Not implemented yet.)
 
@@ -220,7 +220,7 @@ Also planned: `.env.example` (config keys, no secrets) once an LLM or vector dat
   - [ ] `ncr_log`
   - [ ] `capa_log`
 - [x] `clean.py` restores the messy inspection data (checked against the clean answer key)
-- [ ] Confirm audit baseline v2 numbers on Febryan's machine and update `docs/EVALUATION_LOG.md`
+- [x] Confirm audit baseline v2 numbers on Febryan's machine and update `docs/EVALUATION_LOG.md`
 - [ ] Add a small, repeatable script/test for the baseline and for the obsolete-revision check on retrieval
 - [ ] Data README describing how and why each dataset is synthetic
 - [ ] CV v1 aimed at QA/QC Engineer + QMS/Quality Systems + CI roles
