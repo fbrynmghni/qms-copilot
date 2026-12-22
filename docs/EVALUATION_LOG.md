@@ -85,3 +85,42 @@ Takeaways:
 - Recall target 0.80 on train became 0.73-0.75 on test: thresholds do not transfer exactly.
 
 Limitations: one split with about 64 positives, so the numbers move with the seed; synthetic data with noise set by the generator; no cross-validated confidence intervals yet; cost of extra inspection versus missed rework not quantified. Decision (Febryan, 2026-12-10): missing a problem batch is worse than a false alarm, so recall comes first.
+
+## 2026-12-22: DistilBERT vs TF-IDF for the grade, and the threshold for major
+
+**Status: measured on Febryan's machine (Apple Silicon, MPS).** Commands: `findings.transformer`, `findings.compare`, `findings.final_check`.
+
+**Setup.** The 1,125 training findings were split again into 900 fit and 225 validation (stratified by grade). `distilbert-base-uncased`, 4 epochs, batch size 16, learning rate 5e-5, about 27 seconds. The same 375 test findings as the baseline. TF-IDF is trained on the same 900 findings here, so its numbers differ slightly from the v2 entry.
+
+Validation set (225 findings, 35 major), default decision:
+
+| Model | Macro-F1 | Major recall | Major precision |
+|---|---|---|---|
+| TF-IDF + logistic regression | 0.749 | 0.314 (11 of 35) | 0.688 |
+| DistilBERT | 0.777 | 0.400 (14 of 35) | 0.700 |
+
+Validation loss was lowest at epoch 2 (0.439) and rose to 0.455 at epoch 4 while training loss kept falling: early overfitting.
+
+Validation set, comparing at a lowered threshold for major:
+
+| Model | PR-AUC major | False alarms to find 21 of 35 | False alarms to find 25 of 35 |
+|---|---|---|---|
+| TF-IDF | 0.527 | 71 | 91 |
+| DistilBERT | 0.491 | 68 | 113 |
+
+**Decision (before opening the test set): keep TF-IDF, threshold 0.133** (target recall 0.50 on validation). The models could not be told apart, so the simpler one was preferred.
+
+Test set (375 findings, 52 major), thresholds taken from validation:
+
+| Model | Threshold | PR-AUC major | Major found | Flagged | False alarms |
+|---|---|---|---|---|---|
+| TF-IDF (chosen) | 0.133 | 0.519 | 35 of 52 | 89 | 54 |
+| DistilBERT | 0.071 | 0.544 | 33 of 52 | 71 | 38 |
+
+Takeaways:
+- The order flipped between validation and test. That fits two models of similar quality on small samples. The decision was not changed after seeing the test set.
+- The fine-tuned model did not meet the brief's target of beating the baseline.
+- The limit is in the data. The generator labels severity wording as major 70% of the time and other findings 10% of the time. Only 13 of 35 validation majors and 29 of 52 test majors contain severity wording.
+- Test recall (0.67) is above the 0.50 target partly because the test set has more majors with severity wording. It should not be expected on new data.
+
+Limitations: one split and one training seed; DistilBERT was not tried for the clause; no class weighting was tried.

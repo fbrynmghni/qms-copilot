@@ -2,8 +2,8 @@
 
 An AI assistant for quality management teams: it helps classify audit findings, answer questions from controlled documents using only the current revision, and spot quality trends.
 
-> **Status (2026-12-10): work in progress. All data is synthetic. Nothing here is production-ready.**
-> Built: synthetic data generators (inspections, audit findings, controlled documents, NCR log, CAPA log), a data-cleaning pipeline, an audit-finding baseline, and a first defect-risk model with a recall-first threshold. Planned, not built: Hugging Face classifier, RAG, API, deployment.
+> **Status (2026-12-22): work in progress. All data is synthetic. Nothing here is production-ready.**
+> Built: synthetic data generators (inspections, audit findings, controlled documents, NCR log, CAPA log), a data-cleaning pipeline, a defect-risk model with a recall-first threshold, and an audit-finding classifier (TF-IDF, compared with a fine-tuned DistilBERT). Planned, not built: RAG, API, deployment.
 
 **Demo:** coming soon (a short video and a live link once the app runs end to end).
 
@@ -58,7 +58,7 @@ All data describes a fictional hot-dip galvanizing plant ("Plant G"), where stee
 
 # Part 2. Why it matters (business view)
 
-These are the goals the design is aimed at. **None of them has been measured yet**, because the models are not built.
+These are the goals the design is aimed at. **None of these business effects has been measured**: the models have only been tested on synthetic data.
 
 - **Less time classifying findings.** The model only suggests. A person decides, so the time saved would come from not starting at a blank field.
 - **Fewer obsolete-document mistakes.** The key measure will be the *obsolete leak rate*: how often the system answers from an old revision. The test set already contains an old and a current answer for each question.
@@ -83,16 +83,16 @@ flowchart LR
         G2[audit_findings generator]
         G3[documents generator]
         G2 --> B1[TF-IDF + LogReg baseline]
+        B1 --> M2[DistilBERT grade model, compared]
         G1 --> N1[ncr_log generator]
         C1 --> M1[defect-risk baseline + threshold]
         G2 --> N1
         N1 --> P1[capa_log generator]
     end
     subgraph planned[Planned]
-        B1 -.-> M2[HF classifier]
         G3 -.-> R1[vector DB + RAG]
         M1 -.-> A[FastAPI]
-        M2 -.-> A
+        B1 -.-> A
         R1 -.-> A
         P1 -.-> CI[CI / SPC summary]
         A -.-> DEP[Docker + deploy]
@@ -137,6 +137,14 @@ Run the audit-finding baseline (after the audit_findings generator):
 uv run python -m qms_copilot.findings.baseline
 ```
 
+Fine-tune DistilBERT for the grade (downloads about 270 MB, saved in `models/`, not committed), then compare:
+
+```bash
+uv run python -m qms_copilot.findings.transformer   # train, report on validation
+uv run python -m qms_copilot.findings.compare       # thresholds on validation
+uv run python -m qms_copilot.findings.final_check   # chosen threshold on the test set
+```
+
 Run the tests:
 
 ```bash
@@ -164,7 +172,7 @@ The pipeline normalises categories and dates, drops duplicates, converts inch va
 | Controlled documents generator (18 docs, 25 revisions, 35 Q&A) | Built |
 | NCR log and CAPA log generators | Built |
 | Defect-risk model (logistic regression, gradient boosting, recall-first threshold) | Built and verified on the author's machine (baseline, threshold); cross-validation script added; 3 tests on features and target. No saved model or API yet |
-| Hugging Face classifier | Not built |
+| DistilBERT classifier for grade | Trained on the author's machine; on par with TF-IDF, so TF-IDF is kept. Not done for clause |
 | RAG + vector DB | Not built |
 | CI / SPC summary | Not built |
 | FastAPI, tests, Docker, deployment | Not built |
@@ -175,6 +183,7 @@ Full detail is in [docs/EVALUATION_LOG.md](docs/EVALUATION_LOG.md).
 
 - **Audit findings, v1 (verified on the author's machine):** the baseline looked fine on accuracy but the per-class report showed OFI F1 = 0.00. Cause: OFI labels were random in the generator, so there was nothing to learn. A majority-class baseline sits at about 0.745 accuracy and about 0.285 macro-F1, which is why macro-F1 and per-class reports are used instead of accuracy alone.
 - **Audit findings, v2 (OFI generation fixed, verified on the author's machine):** clause macro-F1 0.874, grade macro-F1 0.788. Major recall is only 0.462 (24 of 52), so every suggestion needs human review.
+- **Audit findings, major threshold (verified on the author's machine):** a threshold chosen on validation data finds 35 of 52 major findings on the test set (24 at the default setting) while flagging 89 of 375 findings, 54 of them false alarms. DistilBERT finds 33 of 52 with 38 false alarms. TF-IDF was slightly ahead on validation and DistilBERT on test, so the two are treated as equal and the simpler model is kept.
 - **Defect-risk model (seed 42, verified on the author's machine):** target is batch rework (redip or reject), 6.4% of batches. Always predicting "no rework" scores 0.936 accuracy, so accuracy is not used. Logistic regression reaches PR-AUC 0.348 against a 0.064 floor. With a recall-first threshold chosen on train data, test recall is 0.73-0.75 while flagging about 30% of batches, with precision about 0.16. The signal is real but moderate. The test set has only about 64 positive batches, so the numbers move with the seed. Repeated 5-fold cross-validation (15 splits, verified on the author's machine) gives PR-AUC 0.333 +/- 0.056 for logistic regression and 0.331 +/- 0.055 for gradient boosting: the two models cannot be told apart, so the simpler logistic regression is preferred.
 - **RAG obsolete-leak check:** each Q&A pair holds an `expected_answer` and an `obsolete_answer`. The metric will be how often the system returns the obsolete one. Not measured yet because RAG is not built.
 
@@ -186,22 +195,23 @@ Full detail is in [docs/EVALUATION_LOG.md](docs/EVALUATION_LOG.md).
 - **Process shift.** The generator includes a +3 C step shift from 2026-08-01 for SPC practice.
 - **NCR and CAPA rules.** NCRs come from redip/reject batches and major audit findings. A CAPA is required for every major NCR and for a minor NCR that repeats 8 or more times within 14 days with the same root cause. CAPA due date follows SOP-QA-002 rev 3 (30 days) and an effectiveness check 90 days after completion.
 - **Recall first for defect risk.** Missing a batch that needs rework is worse than an extra check, so the threshold is chosen for recall on cross-validated train predictions, then applied once to the test set.
-- **Recall first for `major` (planned).** A human reviews every suggestion, so a missed major finding costs more than a false alarm. Not implemented yet.
+- **Recall first for `major`.** A human reviews every suggestion, so a missed major finding costs more than a false alarm. The threshold targets 50% recall on validation: going higher adds mostly false alarms, because about half of the major findings carry no severity wording.
 
 ## Limitations
 
 - All data is synthetic and generated from templates, so results will not transfer to real audit text.
 - The audit baseline and the defect-risk model each use a single train/test split, so scores have no confidence interval.
+- The audit grade labels are partly random by design (severity wording becomes major 70% of the time, other findings 10%), which limits what any text model can reach.
 - The cost of an extra inspection versus a missed rework batch is not quantified, so the threshold is a setting to be tuned, not a fixed answer.
 - The coating thickness requirement table in the generator is **unverified** against ISO 1461.
 - NCR and CAPA thresholds (recurrence rule, lateness, effectiveness rate) are assumptions chosen for the simulation, not industry statistics.
 - ISO 9001 clauses are referenced by number and title only; no standard text is reproduced.
-- Automated tests cover only the defect-risk features and target and the audit baseline so far (6 tests, run with `uv run pytest`).
+- Automated tests cover only the defect-risk features and target, the audit baseline and the DistilBERT data preparation so far (9 tests, run with `uv run pytest`).
 
 ## Roadmap
 
-1. Repeatable baseline and obsolete-check scripts, plus tests.
-2. Save the defect-risk model and expose it through the API. Then the Hugging Face classifier (DistilBERT class), with a lowered threshold for `major`.
+1. Obsolete-check script for the document Q&A pairs.
+2. Save the defect-risk and audit models and expose them through the API.
 3. RAG with a vector DB and revision-status filtering; measure the obsolete leak rate.
 4. CI / SPC summary (I-MR, Cpk, CAPA on-time rate).
 5. FastAPI service, Docker, deployment, demo video and live link, portfolio page and write-up.
@@ -215,8 +225,8 @@ src/qms_copilot/
   clean.py              cleaning pipeline for inspections
   data_gen/             inspections, dirty, audit_findings, documents, ncr_log, capa_log
   risk/                 data (features, target, leakage check), baseline, threshold, cv
-  findings/             TF-IDF baseline for audit findings
-tests/                  pytest tests for the risk features and target, and the audit baseline
+  findings/             audit findings: TF-IDF baseline, DistilBERT, comparison, final check
+tests/                  pytest tests for the risk model data and the audit classifiers
 notebooks/              cleaning practice notebook
 docs/                   PROJECT_BRIEF.md, EVALUATION_LOG.md
 data/                   generated data (raw/, documents/)
