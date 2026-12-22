@@ -3,7 +3,21 @@
 An AI assistant for quality management teams: it helps classify audit findings, answer questions from controlled documents using only the current revision, and spot quality trends.
 
 > **Status (2026-12-22): work in progress. All data is synthetic. Nothing here is production-ready.**
-> Built: synthetic data generators (inspections, audit findings, controlled documents, NCR log, CAPA log), a data-cleaning pipeline, a defect-risk model with a recall-first threshold, and an audit-finding classifier (TF-IDF, compared with a fine-tuned DistilBERT). Planned, not built: RAG, API, deployment.
+> Built: synthetic data generators (inspections, audit findings, controlled documents, NCR log, CAPA log), a data-cleaning pipeline, a defect-risk model with a recall-first threshold, and an audit-finding classifier (TF-IDF, compared with a fine-tuned DistilBERT). In progress: RAG. Planned: trend summary, API, deployment.
+
+## Progress
+
+| Milestone | Status |
+|---|---|
+| Synthetic data (inspections, audit findings, documents, NCR, CAPA) and cleaning | Done |
+| Defect-risk model with recall-first threshold | Done |
+| Audit-finding classifier: TF-IDF vs DistilBERT, threshold for major findings | Done |
+| Document Q&A (RAG) that answers from current revisions only | In progress |
+| Trend summary (SPC, Pareto, CAPA status) | Not started |
+| API, Docker, deployment | Not started |
+| Demo video and live link | Not started |
+
+"Done" means it runs and its results were checked on the author's machine, using synthetic data. The models are not saved or served through an API yet.
 
 **Demo:** coming soon (a short video and a live link once the app runs end to end).
 
@@ -173,9 +187,9 @@ The pipeline normalises categories and dates, drops duplicates, converts inch va
 | NCR log and CAPA log generators | Built |
 | Defect-risk model (logistic regression, gradient boosting, recall-first threshold) | Built and verified on the author's machine (baseline, threshold); cross-validation script added; 3 tests on features and target. No saved model or API yet |
 | DistilBERT classifier for grade | Trained on the author's machine; on par with TF-IDF, so TF-IDF is kept. Not done for clause |
-| RAG + vector DB | Not built |
+| RAG + vector DB | In progress |
 | CI / SPC summary | Not built |
-| FastAPI, tests, Docker, deployment | Not built |
+| FastAPI, Docker, deployment | Not built |
 
 ## Evaluation results
 
