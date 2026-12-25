@@ -1,6 +1,9 @@
+from types import SimpleNamespace
+
 from qms_copilot.docqa.answer import check_sources
 from qms_copilot.docqa.chunks import load_chunks, split_sections
 from qms_copilot.docqa.eval_answers import label
+from qms_copilot.docqa.index import build_index
 
 
 def test_split_sections_skips_the_title_part():
@@ -28,3 +31,24 @@ def test_label_spots_an_obsolete_answer():
 
 def test_label_keeps_the_word_before_a_citation():
     assert label("Use thermal spraying【WI-QC-003_rev2_s2】.", "thermal spraying", None) == "correct"
+
+def test_index_embeds_only_new_or_changed_chunks(monkeypatch):
+    store, upserts = {}, []
+
+    class FakeCollection:
+        def get(self, ids):
+            rows = [(i, *store[i]) for i in ids if i in store]
+            return {"ids": [r[0] for r in rows], "documents": [r[1] for r in rows], "metadatas": [r[2] for r in rows]}
+
+        def upsert(self, ids, documents, metadatas):
+            upserts.append(ids)
+            store.update(zip(ids, zip(documents, metadatas)))
+
+    client = SimpleNamespace(get_or_create_collection=lambda *args, **kwargs: FakeCollection())
+    monkeypatch.setattr("chromadb.PersistentClient", lambda path: client)
+    chunks = [{"id": "a", "text": "one", "status": "current"}, {"id": "b", "text": "two", "status": "current"}]
+
+    build_index(chunks)
+    build_index(chunks)
+    build_index([chunks[0], {**chunks[1], "status": "obsolete"}])
+    assert upserts == [["a", "b"], ["b"]]

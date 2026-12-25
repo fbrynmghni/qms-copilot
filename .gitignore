@@ -4,5 +4,6 @@ __pycache__/
 .env
 data/raw/
 .DS_Store
-models/
+models/*
+!models/api_models.joblib
 vector_db/

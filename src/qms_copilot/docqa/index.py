@@ -14,11 +14,16 @@ COLLECTION = "controlled_documents"
 def build_index(chunks: list[dict], db_dir=DB_DIR) -> chromadb.Collection:
     client = chromadb.PersistentClient(path=str(db_dir))
     collection = client.get_or_create_collection(COLLECTION, metadata={"hnsw:space": "cosine"})
-    collection.upsert(
-        ids=[c["id"] for c in chunks],
-        documents=[c["text"] for c in chunks],
-        metadatas=[{k: v for k, v in c.items() if k not in ("id", "text")} for c in chunks],
-    )
+    metas = {c["id"]: {k: v for k, v in c.items() if k not in ("id", "text")} for c in chunks}
+    stored = collection.get(ids=list(metas))
+    known = {i: (text, meta) for i, text, meta in zip(stored["ids"], stored["documents"], stored["metadatas"])}
+    changed = [c for c in chunks if known.get(c["id"]) != (c["text"], metas[c["id"]])]
+    if changed:  # embedding is slow and needs memory, so skip what is already stored
+        collection.upsert(
+            ids=[c["id"] for c in changed],
+            documents=[c["text"] for c in changed],
+            metadatas=[metas[c["id"]] for c in changed],
+        )
     return collection
 
 
