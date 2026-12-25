@@ -3,7 +3,13 @@
 An AI assistant for quality management teams: it helps classify audit findings, answer questions from controlled documents using only the current revision, and spot quality trends.
 
 > **Status (2026-12-25): work in progress. All data is synthetic. Nothing here is production-ready.**
-> Built: synthetic data generators (inspections, audit findings, controlled documents, NCR log, CAPA log), a data-cleaning pipeline, a defect-risk model with a recall-first threshold, an audit-finding classifier (TF-IDF, compared with a fine-tuned DistilBERT), document Q&A (RAG) with a revision filter, a local FastAPI service for all three, a quality trend summary (control chart, Pareto, CAPA follow-up), a Docker image, and a [live API](https://qms-copilot-y76a.onrender.com/docs) on a free server. Planned: demo page.
+> Built: synthetic data generators (inspections, audit findings, controlled documents, NCR log, CAPA log), a data-cleaning pipeline, a defect-risk model with a recall-first threshold, an audit-finding classifier (TF-IDF, compared with a fine-tuned DistilBERT), document Q&A (RAG) with a revision filter, a local FastAPI service for all three, a quality trend summary (control chart, Pareto, CAPA follow-up), a Docker image, a [live API](https://qms-copilot-y76a.onrender.com/docs), and a [demo page](https://qms-copilot.streamlit.app). Planned: demo video.
+
+**Try it: [qms-copilot.streamlit.app](https://qms-copilot.streamlit.app)** (technical version: [API docs](https://qms-copilot-y76a.onrender.com/docs))
+
+![Demo page answering a question about the zinc bath temperature, with the source procedure](docs/demo.png)
+
+Both run on free servers that sleep when unused, so the first answer can take a minute or more. Do not enter real company data: questions are sent to an external LLM provider (Groq).
 
 ## Highlights
 
@@ -32,15 +38,13 @@ What this project shows about how I work:
 | Audit-finding classifier: TF-IDF vs DistilBERT, threshold for major findings | Done |
 | Document Q&A (RAG) that answers from current revisions only | Done |
 | Trend summary (SPC, Pareto, CAPA status) | Done |
-| FastAPI service for the three modules | Done, runs locally |
+| FastAPI service for the three modules | Done |
 | Docker image for the API | Done |
 | Deployment of the API | Done, [live](https://qms-copilot-y76a.onrender.com/docs) on a free server |
-| Demo page | Not started |
+| Demo page | Done, [live](https://qms-copilot.streamlit.app) |
 | Demo video | Not started |
 
 "Done" means it runs and its results were checked on the author's machine, using synthetic data. The live API has no login.
-
-**Try it:** [qms-copilot-y76a.onrender.com/docs](https://qms-copilot-y76a.onrender.com/docs). Open an endpoint, click *Try it out*, then *Execute*. The free server sleeps after 15 minutes without use, so the first page can take a minute or more. Do not enter real company data: questions are sent to an external LLM provider (Groq).
 
 The README has three parts. Part 1 is for everyone, Part 2 is for business readers, Part 3 is for engineers.
 
@@ -108,36 +112,29 @@ Design choice with a business reason: for serious (major) findings, a missed cas
 
 ## Architecture
 
-Solid boxes exist today. Dashed boxes are planned.
-
 ```mermaid
 flowchart LR
-    subgraph built[Built]
-        G1[inspections generator] --> D1[dirty.py]
-        D1 --> C1[clean.py]
-        G2[audit_findings generator]
-        G3[documents generator]
-        G2 --> B1[TF-IDF + LogReg baseline]
-        B1 --> M2[DistilBERT grade model, compared]
-        G1 --> N1[ncr_log generator]
-        G3 --> R1[Chroma search, current revisions only]
-        R1 --> L1[LLM answer with checked sources]
-        M1 --> A[FastAPI, local]
-        B1 --> A
-        L1 --> A
-        A --> K[Docker image]
-        K --> DEP[Live API on Render, LLM on Groq]
-        C1 --> M1[defect-risk baseline + threshold]
-        G2 --> N1
-        N1 --> P1[capa_log generator]
-        G1 --> CI[Trend summary: SPC, Pareto, CAPA]
-        N1 --> CI
-        P1 --> CI
-    end
-    subgraph planned[Planned]
-        DEP -.-> UI[Demo page]
-    end
-    style planned stroke-dasharray: 5 5
+    G1[inspections generator] --> D1[dirty.py]
+    D1 --> C1[clean.py]
+    G2[audit_findings generator]
+    G3[documents generator]
+    G2 --> B1[TF-IDF + LogReg baseline]
+    B1 --> M2[DistilBERT grade model, compared]
+    G1 --> N1[ncr_log generator]
+    G3 --> R1[Chroma search, current revisions only]
+    R1 --> L1[LLM answer with checked sources]
+    M1 --> A[FastAPI service]
+    B1 --> A
+    L1 --> A
+    A --> K[Docker image]
+    K --> DEP[Live API on Render, LLM on Groq]
+    DEP --> UI[Demo page on Streamlit]
+    C1 --> M1[defect-risk baseline + threshold]
+    G2 --> N1
+    N1 --> P1[capa_log generator]
+    G1 --> CI[Trend summary: SPC, Pareto, CAPA]
+    N1 --> CI
+    P1 --> CI
 ```
 
 ## Tech stack
@@ -149,7 +146,8 @@ flowchart LR
 | Answers | LangChain, `gpt-oss-20b` on Ollama (local) or Groq (live) | LangChain connects to the model, so the move to a hosted one needed no change in the answer code |
 | Service | FastAPI, Pydantic, joblib | Checks input before it reaches a model |
 | Packaging | Docker, Render | The API runs with the same library versions on the laptop and the server |
-| Project | uv, pytest | Locked dependencies, 27 tests |
+| Demo page | Streamlit | Forms and buttons only: it calls the API and holds no model and no key |
+| Project | uv, pytest | Locked dependencies, 32 tests |
 
 ## Quick start
 
@@ -272,6 +270,12 @@ docker run --rm -p 8000:8000 -e OLLAMA_HOST=http://host.docker.internal:11434 qm
 
 To use a hosted model instead, set `QMS_LLM=groq:openai/gpt-oss-20b` and `GROQ_API_KEY`. The live service uses these two environment variables. The key is never stored in the repository.
 
+Start the demo page (it uses the live API; set `QMS_API_URL=http://127.0.0.1:8000` to use a local one):
+
+```bash
+uv run streamlit run src/qms_copilot/ui/app.py
+```
+
 Run the tests (after `save_models`, because the API tests load the saved models):
 
 ```bash
@@ -342,11 +346,11 @@ Full detail is in [docs/EVALUATION_LOG.md](docs/EVALUATION_LOG.md).
 - The process shift is simulated and large, and causes and CAPA delays follow rules in the generators. The trend results show that the calculations work, not how a real plant behaves.
 - The live API runs on free plans: it sleeps when unused, a document question took about 6 seconds in a first check, and the LLM allows about 100 questions a day. The 35-question evaluation was run with the local model, not with Groq.
 - ISO 9001 clauses are referenced by number and title only; no standard text is reproduced.
-- Automated tests cover only the defect-risk features and target, the audit baseline, the DistilBERT data preparation, document chunking, answer checking, the trend calculations and the API so far (27 tests, run with `uv run pytest`).
+- Automated tests cover only the defect-risk features and target, the audit baseline, the DistilBERT data preparation, document chunking, answer checking, the trend calculations, the API and the demo page so far (32 tests, run with `uv run pytest`).
 
 ## Roadmap
 
-1. Demo page on top of the API, then a demo video.
+1. Demo video.
 2. Portfolio page and write-up.
 
 Planned timeline: 2026-12-07 to 2027-01-24.
@@ -362,6 +366,7 @@ src/qms_copilot/
   risk/                 data (features, target, leakage check), baseline, threshold, cv
   docqa/                document chunks, vector index, answers with sources, search and answer evaluation
   findings/             audit findings: TF-IDF baseline, DistilBERT, comparison, final check
+  ui/                   Streamlit demo page
 Dockerfile              image for the API (`.dockerignore` lists what goes in)
 tests/                  pytest tests, one file per module
 notebooks/              cleaning practice notebook
