@@ -64,3 +64,11 @@ def test_risky_batch_is_flagged(click):
 
 def test_service_failure_shows_a_plain_message(click):
     assert "Try again later" in click(ASK, 503, {}).error[0].value
+
+
+def test_banner_fits_streamlit_width_limit():
+    """Streamlit shrinks wider images to one frame, which stops the animation."""
+    banner = APP.parent / "assets" / "banner.gif"
+    width = int.from_bytes(banner.read_bytes()[6:8], "little")
+
+    assert width <= 1460
