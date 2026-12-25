@@ -3,7 +3,7 @@
 An AI assistant for quality management teams: it helps classify audit findings, answer questions from controlled documents using only the current revision, and spot quality trends.
 
 > **Status (2026-12-25): work in progress. All data is synthetic. Nothing here is production-ready.**
-> Built: synthetic data generators (inspections, audit findings, controlled documents, NCR log, CAPA log), a data-cleaning pipeline, a defect-risk model with a recall-first threshold, an audit-finding classifier (TF-IDF, compared with a fine-tuned DistilBERT), and document Q&A (RAG) with a revision filter. Planned: trend summary, API, deployment.
+> Built: synthetic data generators (inspections, audit findings, controlled documents, NCR log, CAPA log), a data-cleaning pipeline, a defect-risk model with a recall-first threshold, an audit-finding classifier (TF-IDF, compared with a fine-tuned DistilBERT), document Q&A (RAG) with a revision filter, and a local FastAPI service for all three. Planned: trend summary, demo page, deployment.
 
 ## Highlights
 
@@ -31,10 +31,11 @@ What this project shows about how I work:
 | Audit-finding classifier: TF-IDF vs DistilBERT, threshold for major findings | Done |
 | Document Q&A (RAG) that answers from current revisions only | Done |
 | Trend summary (SPC, Pareto, CAPA status) | Not started |
-| API, Docker, deployment | Not started |
+| FastAPI service for the three modules | Done, runs locally |
+| Docker, deployment | Not started |
 | Demo video and live link | Not started |
 
-"Done" means it runs and its results were checked on the author's machine, using synthetic data. The models are not saved or served through an API yet.
+"Done" means it runs and its results were checked on the author's machine, using synthetic data. The API has no login and is not deployed.
 
 **Demo:** coming soon (a short video and a live link once the app runs end to end).
 
@@ -118,14 +119,14 @@ flowchart LR
         G1 --> N1[ncr_log generator]
         G3 --> R1[Chroma search, current revisions only]
         R1 --> L1[LLM answer with checked sources]
+        M1 --> A[FastAPI, local]
+        B1 --> A
+        L1 --> A
         C1 --> M1[defect-risk baseline + threshold]
         G2 --> N1
         N1 --> P1[capa_log generator]
     end
     subgraph planned[Planned]
-        M1 -.-> A[FastAPI]
-        B1 -.-> A
-        L1 -.-> A
         P1 -.-> CI[CI / SPC summary]
         A -.-> DEP[Docker + deploy]
     end
@@ -190,7 +191,14 @@ uv run python -m qms_copilot.docqa.answer
 uv run python -m qms_copilot.docqa.eval_answers
 ```
 
-Run the tests:
+Train and save the models, then start the API and open http://127.0.0.1:8000/docs:
+
+```bash
+uv run python -m qms_copilot.api.save_models
+uv run fastapi dev src/qms_copilot/api/main.py
+```
+
+Run the tests (after `save_models`, because the API tests load the saved models):
 
 ```bash
 uv run pytest -q
@@ -216,11 +224,12 @@ The pipeline normalises categories and dates, drops duplicates, converts inch va
 | Audit findings generator + TF-IDF baseline | Built and verified on the author's machine |
 | Controlled documents generator (18 docs, 25 revisions, 35 Q&A) | Built |
 | NCR log and CAPA log generators | Built |
-| Defect-risk model (logistic regression, gradient boosting, recall-first threshold) | Built and verified on the author's machine (baseline, threshold); cross-validation script added; 3 tests on features and target. No saved model or API yet |
+| Defect-risk model (logistic regression, gradient boosting, recall-first threshold) | Built and verified on the author's machine (baseline, threshold); cross-validation script added; 3 tests on features and target. Saved and served by the API |
 | DistilBERT classifier for grade | Trained on the author's machine; on par with TF-IDF, so TF-IDF is kept. Not done for clause |
 | RAG + vector DB | Search with revision filter built and measured (Chroma, MiniLM embeddings). LLM answers with checked sources (LangChain, gpt-oss:20b on Ollama), measured on 35 questions |
 | CI / SPC summary | Not built |
-| FastAPI, Docker, deployment | Not built |
+| FastAPI service (`/risk/score`, `/findings/classify`, `/docs/ask`, `/health`) | Built, runs locally. Rejects implausible input (422) and reports a missing LLM (503) |
+| Docker, deployment | Not built |
 
 ## Evaluation results
 
@@ -253,13 +262,13 @@ Full detail is in [docs/EVALUATION_LOG.md](docs/EVALUATION_LOG.md).
 - The coating thickness requirement table in the generator is **unverified** against ISO 1461.
 - NCR and CAPA thresholds (recurrence rule, lateness, effectiveness rate) are assumptions chosen for the simulation, not industry statistics.
 - ISO 9001 clauses are referenced by number and title only; no standard text is reproduced.
-- Automated tests cover only the defect-risk features and target, the audit baseline, the DistilBERT data preparation, document chunking and answer checking so far (14 tests, run with `uv run pytest`).
+- Automated tests cover only the defect-risk features and target, the audit baseline, the DistilBERT data preparation, document chunking, answer checking and the API so far (20 tests, run with `uv run pytest`).
 
 ## Roadmap
 
-1. Save the defect-risk and audit models and expose them through the API.
+1. Demo page on top of the API, then Docker, deployment, demo video and live link.
 2. CI / SPC summary (I-MR, Cpk, CAPA on-time rate).
-3. FastAPI service, Docker, deployment, demo video and live link, portfolio page and write-up.
+3. Portfolio page and write-up.
 
 Planned timeline: 2026-12-07 to 2027-01-24.
 
@@ -269,6 +278,7 @@ Planned timeline: 2026-12-07 to 2027-01-24.
 src/qms_copilot/
   clean.py              cleaning pipeline for inspections
   data_gen/             inspections, dirty, audit_findings, documents, ncr_log, capa_log
+  api/                  saved models and FastAPI service
   risk/                 data (features, target, leakage check), baseline, threshold, cv
   docqa/                document chunks, vector index, answers with sources, search and answer evaluation
   findings/             audit findings: TF-IDF baseline, DistilBERT, comparison, final check
