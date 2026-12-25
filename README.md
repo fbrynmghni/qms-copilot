@@ -33,6 +33,7 @@ What this project shows about how I work:
 | Trend summary (SPC, Pareto, CAPA status) | Not started |
 | FastAPI service for the three modules | Done, runs locally |
 | Docker, deployment | Not started |
+| Demo page | In progress |
 | Demo video and live link | Not started |
 
 "Done" means it runs and its results were checked on the author's machine, using synthetic data. The API has no login and is not deployed.
@@ -60,7 +61,7 @@ Every factory that follows a quality standard (ISO 9001) keeps a lot of paperwor
 | "What clause and how serious is this audit finding?" | Suggests a clause and a grade. A person always reviews the suggestion. |
 | "What is the current bath temperature range?" | Answers from the current revision of the procedure and shows its source. It must not answer from an obsolete revision. |
 | "Which batches are likely to fail?" | Estimates defect risk before measurement, so the team can check high-risk batches first. |
-| "Are we getting better or worse?" | Shows trends in defects, nonconformities and corrective actions. |
+| "Are we getting better or worse?" | Planned: trends in defects, nonconformities and corrective actions. |
 
 ## How it works, step by step (user flow)
 
@@ -93,11 +94,11 @@ All data describes a fictional hot-dip galvanizing plant ("Plant G"), where stee
 These are the goals the design is aimed at. **None of these business effects has been measured**: the models have only been tested on synthetic data.
 
 - **Less time classifying findings.** The model only suggests. A person decides, so the time saved would come from not starting at a blank field.
-- **Fewer obsolete-document mistakes.** The key measure will be the *obsolete leak rate*: how often the system answers from an old revision. The test set already contains an old and a current answer for each question.
+- **Fewer obsolete-document mistakes.** The key measure is the *obsolete leak rate*: how often the system answers from an old revision. On 35 test questions it was 0. In 17 of them the old revision gives a different answer.
 - **Earlier warning of defects.** The risk model aims to flag likely rework before measurement. It is a screening aid, not a replacement for inspection.
 - **Visible follow-through on corrective actions.** The synthetic data already shows the kind of signals a manager would watch: share of actions completed late and actions reopened after failing the effectiveness check.
 
-Design choice with a business reason: for serious (major) findings, a missed case costs more than a false alarm, so the classifier will favour recall for that class.
+Design choice with a business reason: for serious (major) findings, a missed case costs more than a false alarm, so the threshold for that class is lowered to catch more of them.
 
 ---
 
@@ -133,15 +134,63 @@ flowchart LR
     style planned stroke-dasharray: 5 5
 ```
 
-## Setup
+## Tech stack
 
-Requires Python 3.12 and [uv](https://docs.astral.sh/uv/).
+| Part | Tools | Why |
+|---|---|---|
+| Models | scikit-learn, PyTorch, Hugging Face Transformers | Simple baselines first, a fine-tuned DistilBERT as the comparison |
+| Document search | Chroma, all-MiniLM-L6-v2 embeddings | Filters on revision status inside the search, runs without a server |
+| Answers | LangChain, Ollama (`gpt-oss:20b`) | LangChain connects to the model, so another provider needs no change in the answer code |
+| Service | FastAPI, Pydantic, joblib | Checks input before it reaches a model |
+| Project | uv, pytest | Locked dependencies, 20 tests |
+
+## Quick start
 
 ```bash
 git clone https://github.com/fbrynmghni/qms-copilot.git
 cd qms-copilot
 uv sync
+uv run python -m qms_copilot.data_gen.inspections
+uv run python -m qms_copilot.data_gen.audit_findings
+uv run python -m qms_copilot.api.save_models
+uv run fastapi dev src/qms_copilot/api/main.py
 ```
+
+Then open http://127.0.0.1:8000/docs. Document questions also need Ollama with `gpt-oss:20b`; the other two endpoints work without it.
+
+## API example
+
+`POST /risk/score` with the process settings of one batch, before coating thickness is measured:
+
+```json
+{
+  "product_type": "structural",
+  "steel_thickness_mm": 6,
+  "steel_si_pct": 0.03,
+  "bath_temp_c": 447.5,
+  "immersion_time_s": 150,
+  "withdrawal_speed_m_min": 1.5,
+  "surface_area_m2": 4,
+  "month": 6
+}
+```
+
+```json
+{ "rework_score": 0.593, "threshold": 0.496, "check_first": true }
+```
+
+The score ranks batches. It is not a probability. A bath temperature of 4475, a likely typing mistake, is rejected with status 422.
+
+| Endpoint | Input | Output |
+|---|---|---|
+| `POST /risk/score` | Process settings of a batch | Rework score and whether to check it first |
+| `POST /findings/classify` | Text of an audit finding | Suggested ISO 9001 clause and grade |
+| `POST /docs/ask` | A question about a procedure | Answer, source ids, whether it was found and whether the sources are real |
+| `GET /health` | None | Service status |
+
+## Requirements and all commands
+
+Requires Python 3.12 and [uv](https://docs.astral.sh/uv/). The sections below run every step on its own.
 
 ## Run the data generators
 
