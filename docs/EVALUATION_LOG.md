@@ -124,3 +124,23 @@ Takeaways:
 - Test recall (0.67) is above the 0.50 target partly because the test set has more majors with severity wording. It should not be expected on new data.
 
 Limitations: one split and one training seed; DistilBERT was not tried for the clause; no class weighting was tried.
+
+## 2026-12-25: Document search, with and without the revision filter
+
+**Status: measured on Febryan's machine.** Command: `uv run python -m qms_copilot.docqa.eval_search`.
+
+**Setup.** 25 document revisions split by section into 100 chunks (72 current, 28 obsolete). Chroma vector database, default embedding all-MiniLM-L6-v2, cosine distance, top 5. 35 questions with a known document and revision.
+
+| Out of 35 questions | No filter | Current only |
+|---|---|---|
+| Right document and revision first (hit@1) | 25 | 31 |
+| Right document and revision in top 5 (hit@5) | 34 | 35 |
+| Obsolete revision first | 7 | 0 |
+| Obsolete revision in top 5 | 22 | 0 |
+
+Takeaways:
+- Similarity cannot tell revisions apart. The filter on `status` from the document register is what removes obsolete text.
+- With the filter, Q014, Q016, Q023 and Q024 do not have the right document first. Q016 asks for the flux solution temperature and ranks the zinc bath temperature procedure first.
+- A second machine gave 23 instead of 22 for obsolete in top 5. All other counts matched. The cause was not investigated.
+
+Limitations: the questions use wording close to the procedures; the filter is only as good as the register, and the index must be rebuilt after the register changes.

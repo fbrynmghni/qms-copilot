@@ -2,8 +2,25 @@
 
 An AI assistant for quality management teams: it helps classify audit findings, answer questions from controlled documents using only the current revision, and spot quality trends.
 
-> **Status (2026-12-22): work in progress. All data is synthetic. Nothing here is production-ready.**
+> **Status (2026-12-25): work in progress. All data is synthetic. Nothing here is production-ready.**
 > Built: synthetic data generators (inspections, audit findings, controlled documents, NCR log, CAPA log), a data-cleaning pipeline, a defect-risk model with a recall-first threshold, and an audit-finding classifier (TF-IDF, compared with a fine-tuned DistilBERT). In progress: RAG. Planned: trend summary, API, deployment.
+
+## Highlights
+
+Built by a QA/QC engineer with 5+ years in hot-dip galvanizing, from problems seen in quality work. All results below are on synthetic data.
+
+| Problem on the shop floor | What was built | Measured result |
+|---|---|---|
+| People quote a procedure that has been replaced | Document search that only sees current revisions | Without the filter, an obsolete revision ranked first for 7 of 35 questions. With it: 0, and the right document was in the top 5 for all 35 |
+| Serious audit findings get graded as minor | Audit-finding classifier with a tuned threshold for major findings | Finds 35 of 52 major findings instead of 24, by flagging 24% of findings for review |
+| Rework is discovered only after coating | Risk score per batch, before thickness is measured | Checking 29% of batches catches 73% of those that need rework |
+
+What this project shows about how I work:
+
+- **The simpler model wins when results are equal.** A fine-tuned DistilBERT was compared with TF-IDF. They performed about the same, so the simpler one was kept.
+- **Metrics follow the cost of a mistake.** Accuracy looked good (94%) for a model that finds no rework at all, so recall, precision and PR-AUC are used instead.
+- **Decisions are not tuned on test results.** The threshold for major findings was chosen on validation data and kept, even though DistilBERT gave fewer false alarms on the test set.
+- **Limits are written down.** See [Limitations](#limitations) and the [evaluation log](docs/EVALUATION_LOG.md), including what did not work.
 
 ## Progress
 
@@ -159,6 +176,12 @@ uv run python -m qms_copilot.findings.compare       # thresholds on validation
 uv run python -m qms_copilot.findings.final_check   # chosen threshold on the test set
 ```
 
+Measure the document search (after the documents generator; downloads an embedding model of about 80 MB):
+
+```bash
+uv run python -m qms_copilot.docqa.eval_search
+```
+
 Run the tests:
 
 ```bash
@@ -187,7 +210,7 @@ The pipeline normalises categories and dates, drops duplicates, converts inch va
 | NCR log and CAPA log generators | Built |
 | Defect-risk model (logistic regression, gradient boosting, recall-first threshold) | Built and verified on the author's machine (baseline, threshold); cross-validation script added; 3 tests on features and target. No saved model or API yet |
 | DistilBERT classifier for grade | Trained on the author's machine; on par with TF-IDF, so TF-IDF is kept. Not done for clause |
-| RAG + vector DB | In progress |
+| RAG + vector DB | Search with revision filter built and measured (Chroma, MiniLM embeddings). LLM answers in progress |
 | CI / SPC summary | Not built |
 | FastAPI, Docker, deployment | Not built |
 
@@ -199,7 +222,8 @@ Full detail is in [docs/EVALUATION_LOG.md](docs/EVALUATION_LOG.md).
 - **Audit findings, v2 (OFI generation fixed, verified on the author's machine):** clause macro-F1 0.874, grade macro-F1 0.788. Major recall is only 0.462 (24 of 52), so every suggestion needs human review.
 - **Audit findings, major threshold (verified on the author's machine):** a threshold chosen on validation data finds 35 of 52 major findings on the test set (24 at the default setting) while flagging 89 of 375 findings, 54 of them false alarms. DistilBERT finds 33 of 52 with 38 false alarms. TF-IDF was slightly ahead on validation and DistilBERT on test, so the two are treated as equal and the simpler model is kept.
 - **Defect-risk model (seed 42, verified on the author's machine):** target is batch rework (redip or reject), 6.4% of batches. Always predicting "no rework" scores 0.936 accuracy, so accuracy is not used. Logistic regression reaches PR-AUC 0.348 against a 0.064 floor. With a recall-first threshold chosen on train data, test recall is 0.73-0.75 while flagging about 30% of batches, with precision about 0.16. The signal is real but moderate. The test set has only about 64 positive batches, so the numbers move with the seed. Repeated 5-fold cross-validation (15 splits, verified on the author's machine) gives PR-AUC 0.333 +/- 0.056 for logistic regression and 0.331 +/- 0.055 for gradient boosting: the two models cannot be told apart, so the simpler logistic regression is preferred.
-- **RAG obsolete-leak check:** each Q&A pair holds an `expected_answer` and an `obsolete_answer`. The metric will be how often the system returns the obsolete one. Not measured yet because RAG is not built.
+- **Document search (35 questions, verified on the author's machine):** with the status filter, the right document and revision is first for 31 questions and in the top 5 for all 35, and no obsolete revision is returned. Without the filter the numbers are 25 and 34, an obsolete revision is first for 7 questions and in the top 5 for 22. For the zinc bath question the current and obsolete procedures are almost the same distance from the question (0.184 and 0.187), so similarity alone cannot separate them.
+- **RAG obsolete-leak check:** each Q&A pair holds an `expected_answer` and an `obsolete_answer`. The metric will be how often the system returns the obsolete one. Not measured yet: search is built, the written answers are still being tested.
 
 ## Design decisions
 
@@ -213,6 +237,7 @@ Full detail is in [docs/EVALUATION_LOG.md](docs/EVALUATION_LOG.md).
 
 ## Limitations
 
+- The 35 search questions were written for this project and use wording close to the procedures. Real questions will be messier, so search results are likely to be lower.
 - All data is synthetic and generated from templates, so results will not transfer to real audit text.
 - The audit baseline and the defect-risk model each use a single train/test split, so scores have no confidence interval.
 - The audit grade labels are partly random by design (severity wording becomes major 70% of the time, other findings 10%), which limits what any text model can reach.
@@ -239,6 +264,7 @@ src/qms_copilot/
   clean.py              cleaning pipeline for inspections
   data_gen/             inspections, dirty, audit_findings, documents, ncr_log, capa_log
   risk/                 data (features, target, leakage check), baseline, threshold, cv
+  docqa/                document chunks, vector index, search evaluation
   findings/             audit findings: TF-IDF baseline, DistilBERT, comparison, final check
 tests/                  pytest tests for the risk model data and the audit classifiers
 notebooks/              cleaning practice notebook
