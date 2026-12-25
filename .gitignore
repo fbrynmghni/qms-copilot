@@ -7,3 +7,5 @@ data/raw/
 models/*
 !models/api_models.joblib
 vector_db/
+.agents/
+.claude/
