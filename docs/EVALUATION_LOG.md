@@ -176,3 +176,25 @@ Takeaways:
 - One leak in 35 is still a wrong process limit given with confidence and a source, so the filter stays on by default.
 
 Limitations: two runs with one model; only 35 questions, worded close to the procedures; answers marked correct by the automatic check with the filter were also read, those without the filter were not.
+
+## 2026-12-25: Quality trends (control chart, Pareto, CAPA)
+
+Commands: `uv run python -m qms_copilot.ci.spc` and `uv run python -m qms_copilot.ci.summary`. Seed 42, run on the author's machine.
+
+Zinc bath temperature, one mean per day, I-MR limits from January to March: LCL 446.48, center 447.53, UCL 448.59.
+
+| Period | Days outside limits | Ppk (single batches, spec 445-450 C) | Batches outside spec |
+|---|---|---|---|
+| January to June | 0 | 0.65 to 0.71 | 2.4% to 5.2% |
+| July | 1 of 31 | 0.65 | 4.4% |
+| August to December | 153 of 153 | -0.13 to -0.15 | 62.9% to 65.8% |
+
+- The generator adds +3 C from 2026-08-01. The first day is already outside the limits.
+- Two signals before the shift are false alarms: a point below the LCL on 2 July and a run of 8 on 22 July.
+- A daily mean can be outside the control limits and still inside the spec. The control limits describe the usual process, the spec describes what is required.
+
+Pareto of 322 inspection NCRs: low_reactivity_steel 142 (44.1%), short_immersion 110 (34.2%), together 78.3%.
+
+CAPA: 333 in total, 305 completed, 77 of them late (25.2%). 226 were checked for effectiveness, 42 were not effective (18.6%). One is overdue. Rates use only the actions that reached that step, because counting unchecked actions as effective would make the result look better.
+
+Limitations: the shift was placed in the data on purpose and is large, so finding it is easy. Ppk was below the common 1.33 guideline even before the shift. Causes and CAPA delays follow rules in the generators. Daily means come from a different number of batches each day, which the I-MR chart does not adjust for.

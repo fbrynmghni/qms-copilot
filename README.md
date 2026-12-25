@@ -3,7 +3,7 @@
 An AI assistant for quality management teams: it helps classify audit findings, answer questions from controlled documents using only the current revision, and spot quality trends.
 
 > **Status (2026-12-25): work in progress. All data is synthetic. Nothing here is production-ready.**
-> Built: synthetic data generators (inspections, audit findings, controlled documents, NCR log, CAPA log), a data-cleaning pipeline, a defect-risk model with a recall-first threshold, an audit-finding classifier (TF-IDF, compared with a fine-tuned DistilBERT), document Q&A (RAG) with a revision filter, and a local FastAPI service for all three. Planned: trend summary, demo page, deployment.
+> Built: synthetic data generators (inspections, audit findings, controlled documents, NCR log, CAPA log), a data-cleaning pipeline, a defect-risk model with a recall-first threshold, an audit-finding classifier (TF-IDF, compared with a fine-tuned DistilBERT), document Q&A (RAG) with a revision filter, a local FastAPI service for all three, and a quality trend summary (control chart, Pareto, CAPA follow-up). Planned: demo page, deployment.
 
 ## Highlights
 
@@ -14,6 +14,7 @@ Built by a QA/QC engineer with 5+ years in hot-dip galvanizing, from problems se
 | People quote a procedure that has been replaced | Question answering that only reads current revisions and shows its source | 35 of 35 answers correct, all with a source, none from an obsolete revision. Without the revision filter: 32 to 33 of 35 correct, and one answer gave the old withdrawal speed limit |
 | Serious audit findings get graded as minor | Audit-finding classifier with a tuned threshold for major findings | Finds 35 of 52 major findings instead of 24, by flagging 24% of findings for review |
 | Rework is discovered only after coating | Risk score per batch, before thickness is measured | Checking 29% of batches catches 73% of those that need rework |
+| A process drifts and nobody notices until products fail | Control chart for the zinc bath temperature, with limits from a stable period | Flags the simulated +3 °C shift on its first day, with two false alarms in the four months before it |
 
 What this project shows about how I work:
 
@@ -30,10 +31,10 @@ What this project shows about how I work:
 | Defect-risk model with recall-first threshold | Done |
 | Audit-finding classifier: TF-IDF vs DistilBERT, threshold for major findings | Done |
 | Document Q&A (RAG) that answers from current revisions only | Done |
-| Trend summary (SPC, Pareto, CAPA status) | Not started |
+| Trend summary (SPC, Pareto, CAPA status) | Done |
 | FastAPI service for the three modules | Done, runs locally |
 | Docker, deployment | Not started |
-| Demo page | In progress |
+| Demo page | Not started |
 | Demo video and live link | Not started |
 
 "Done" means it runs and its results were checked on the author's machine, using synthetic data. The API has no login and is not deployed.
@@ -61,7 +62,7 @@ Every factory that follows a quality standard (ISO 9001) keeps a lot of paperwor
 | "What clause and how serious is this audit finding?" | Suggests a clause and a grade. A person always reviews the suggestion. |
 | "What is the current bath temperature range?" | Answers from the current revision of the procedure and shows its source. It must not answer from an obsolete revision. |
 | "Which batches are likely to fail?" | Estimates defect risk before measurement, so the team can check high-risk batches first. |
-| "Are we getting better or worse?" | Planned: trends in defects, nonconformities and corrective actions. |
+| "Are we getting better or worse?" | Shows when the zinc bath temperature drifts, which causes come up most, and whether corrective actions are on time and effective. |
 
 ## How it works, step by step (user flow)
 
@@ -126,9 +127,11 @@ flowchart LR
         C1 --> M1[defect-risk baseline + threshold]
         G2 --> N1
         N1 --> P1[capa_log generator]
+        G1 --> CI[Trend summary: SPC, Pareto, CAPA]
+        N1 --> CI
+        P1 --> CI
     end
     subgraph planned[Planned]
-        P1 -.-> CI[CI / SPC summary]
         A -.-> DEP[Docker + deploy]
     end
     style planned stroke-dasharray: 5 5
@@ -142,7 +145,7 @@ flowchart LR
 | Document search | Chroma, all-MiniLM-L6-v2 embeddings | Filters on revision status inside the search, runs without a server |
 | Answers | LangChain, Ollama (`gpt-oss:20b`) | LangChain connects to the model, so another provider needs no change in the answer code |
 | Service | FastAPI, Pydantic, joblib | Checks input before it reaches a model |
-| Project | uv, pytest | Locked dependencies, 20 tests |
+| Project | uv, pytest | Locked dependencies, 26 tests |
 
 ## Quick start
 
@@ -240,6 +243,13 @@ uv run python -m qms_copilot.docqa.answer
 uv run python -m qms_copilot.docqa.eval_answers
 ```
 
+Show the quality trends (after the inspections, ncr_log and capa_log generators):
+
+```bash
+uv run python -m qms_copilot.ci.spc       # control chart and Ppk for the zinc bath temperature
+uv run python -m qms_copilot.ci.summary   # Pareto of causes, CAPA follow-up
+```
+
 Train and save the models, then start the API and open http://127.0.0.1:8000/docs:
 
 ```bash
@@ -276,7 +286,7 @@ The pipeline normalises categories and dates, drops duplicates, converts inch va
 | Defect-risk model (logistic regression, gradient boosting, recall-first threshold) | Built and verified on the author's machine (baseline, threshold); cross-validation script added; 3 tests on features and target. Saved and served by the API |
 | DistilBERT classifier for grade | Trained on the author's machine; on par with TF-IDF, so TF-IDF is kept. Not done for clause |
 | RAG + vector DB | Search with revision filter built and measured (Chroma, MiniLM embeddings). LLM answers with checked sources (LangChain, gpt-oss:20b on Ollama), measured on 35 questions |
-| CI / SPC summary | Not built |
+| Trend summary (I-MR limits, run rule, Ppk, Pareto, CAPA rates) | Built and verified on the author's machine. Text output only, not in the API |
 | FastAPI service (`/risk/score`, `/findings/classify`, `/docs/ask`, `/health`) | Built, runs locally. Rejects implausible input (422) and reports a missing LLM (503) |
 | Docker, deployment | Not built |
 
@@ -290,13 +300,14 @@ Full detail is in [docs/EVALUATION_LOG.md](docs/EVALUATION_LOG.md).
 - **Defect-risk model (seed 42, verified on the author's machine):** target is batch rework (redip or reject), 6.4% of batches. Always predicting "no rework" scores 0.936 accuracy, so accuracy is not used. Logistic regression reaches PR-AUC 0.348 against a 0.064 floor. With a recall-first threshold chosen on train data, test recall is 0.73-0.75 while flagging about 30% of batches, with precision about 0.16. The signal is real but moderate. The test set has only about 64 positive batches, so the numbers move with the seed. Repeated 5-fold cross-validation (15 splits, verified on the author's machine) gives PR-AUC 0.333 +/- 0.056 for logistic regression and 0.331 +/- 0.055 for gradient boosting: the two models cannot be told apart, so the simpler logistic regression is preferred.
 - **Document search (35 questions, verified on the author's machine):** with the status filter, the right document and revision is first for 31 questions and in the top 5 for all 35, and no obsolete revision is returned. Without the filter the numbers are 25 and 34, an obsolete revision is first for 7 questions and in the top 5 for 22. For the zinc bath question the current and obsolete procedures are almost the same distance from the question (0.184 and 0.187), so similarity alone cannot separate them.
 - **Document answers (35 questions, verified on the author's machine):** in two runs with the filter, 35 correct, 0 obsolete leaks, all with a real source. Without it, 32 and 33 correct, each time with 1 obsolete leak (2.0 instead of 1.7 metres per minute) and 1 not found. Answers that the automatic check could not confirm were read by hand. The answers of the second run are in [docs/rag_answers.csv](docs/rag_answers.csv).
+- **Quality trends (seed 42, verified on the author's machine):** limits from January to March are 446.48 to 448.59 C. All 153 days from 1 August fall outside them, and Ppk drops from about 0.65-0.71 to about -0.14. Before the shift, one day (2 July) crossed a limit and one run signal (22 July) appeared, both false alarms. Two causes make up 78.3% of the 322 inspection NCRs. Of 305 completed CAPAs, 25.2% were late; of 226 checked, 18.6% were not effective.
 
 ## Design decisions
 
 - **Disposition rules.** Reject only for under-thickness or a bare spot beyond ISO 1461 limits (more than 10 cm2 per spot or more than 0.5% of surface). Bare spots within limits are repaired. Under-thickness is reworked by re-flux and re-dip with +3 minutes and counted as pass. Disposition (accept/repair vs redip/reject), not result, is the risk-model target.
 - **No leakage.** Coating thickness is not used as a feature for a model that predicts before measurement.
 - **Spec limits vs plausibility limits.** The bath spec window is 445-450 C, but the cleaning plausibility limit stays wide (below 500 C). An out-of-spec reading is signal for SPC, not an outlier to delete.
-- **Process shift.** The generator includes a +3 C step shift from 2026-08-01 for SPC practice.
+- **Process shift.** The generator includes a +3 C step shift from 2026-08-01 for SPC practice. Control limits come from January to March only, so the shift does not widen its own limits.
 - **NCR and CAPA rules.** NCRs come from redip/reject batches and major audit findings. A CAPA is required for every major NCR and for a minor NCR that repeats 8 or more times within 14 days with the same root cause. CAPA due date follows SOP-QA-002 rev 3 (30 days) and an effectiveness check 90 days after completion.
 - **Recall first for defect risk.** Missing a batch that needs rework is worse than an extra check, so the threshold is chosen for recall on cross-validated train predictions, then applied once to the test set.
 - **Recall first for `major`.** A human reviews every suggestion, so a missed major finding costs more than a false alarm. The threshold targets 50% recall on validation: going higher adds mostly false alarms, because about half of the major findings carry no severity wording.
@@ -310,14 +321,14 @@ Full detail is in [docs/EVALUATION_LOG.md](docs/EVALUATION_LOG.md).
 - The cost of an extra inspection versus a missed rework batch is not quantified, so the threshold is a setting to be tuned, not a fixed answer.
 - The coating thickness requirement table in the generator is **unverified** against ISO 1461.
 - NCR and CAPA thresholds (recurrence rule, lateness, effectiveness rate) are assumptions chosen for the simulation, not industry statistics.
+- The process shift is simulated and large, and causes and CAPA delays follow rules in the generators. The trend results show that the calculations work, not how a real plant behaves.
 - ISO 9001 clauses are referenced by number and title only; no standard text is reproduced.
-- Automated tests cover only the defect-risk features and target, the audit baseline, the DistilBERT data preparation, document chunking, answer checking and the API so far (20 tests, run with `uv run pytest`).
+- Automated tests cover only the defect-risk features and target, the audit baseline, the DistilBERT data preparation, document chunking, answer checking, the trend calculations and the API so far (26 tests, run with `uv run pytest`).
 
 ## Roadmap
 
 1. Demo page on top of the API, then Docker, deployment, demo video and live link.
-2. CI / SPC summary (I-MR, Cpk, CAPA on-time rate).
-3. Portfolio page and write-up.
+2. Portfolio page and write-up.
 
 Planned timeline: 2026-12-07 to 2027-01-24.
 
@@ -328,10 +339,11 @@ src/qms_copilot/
   clean.py              cleaning pipeline for inspections
   data_gen/             inspections, dirty, audit_findings, documents, ncr_log, capa_log
   api/                  saved models and FastAPI service
+  ci/                   control chart, Ppk, Pareto, CAPA follow-up
   risk/                 data (features, target, leakage check), baseline, threshold, cv
   docqa/                document chunks, vector index, answers with sources, search and answer evaluation
   findings/             audit findings: TF-IDF baseline, DistilBERT, comparison, final check
-tests/                  pytest tests for the risk model data and the audit classifiers
+tests/                  pytest tests, one file per module
 notebooks/              cleaning practice notebook
 docs/                   PROJECT_BRIEF.md, EVALUATION_LOG.md
 data/                   generated data (raw/, documents/)

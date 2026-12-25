@@ -37,7 +37,7 @@ The information exists, but it is spread across spreadsheets, PDFs and people's 
 | QA/QC: defect risk | Process and inspection parameters of a batch (known **before** coating is measured) | Probability that the batch needs rework or rejection + top contributing factors | Tabular ML. Target is derived from `disposition` (`accept`/`repair` vs `redip`/`reject`), **not** from `result`. Baseline: simple rule; model: scikit-learn / gradient boosting |
 | Audit: finding classifier | Free-text audit finding or NCR description | ISO 9001 clause + grade (Major/Minor/OFI) + confidence | Baseline: TF-IDF + logistic regression; model: fine-tuned Hugging Face transformer |
 | Document Control: Q&A | Natural-language question | Answer + citations (doc ID, revision, section); warning if only obsolete docs match | RAG: LangChain + vector DB with a revision-status metadata filter |
-| CI: summary | Date range, department | Pareto of defects/findings, SPC (I-MR chart, Cpk), CAPA open/overdue/effectiveness | pandas + statistics; optional LLM-written narrative |
+| CI: summary | Date range, department | Pareto of defects/findings, SPC (I-MR chart, Ppk), CAPA open/overdue/effectiveness | pandas + statistics; optional LLM-written narrative |
 
 All modules are exposed through **FastAPI**: `/risk/score`, `/findings/classify`, `/docs/ask`, `/ci/summary`, `/health`. The dashboard is a view of the CI module inside the same project (not a separate project).
 
