@@ -56,4 +56,3 @@ if __name__ == "__main__":
         print("\nQ:", result["question"])
         print("A:", result["answer"])
         print("sources:", result["sources"], "| made up:", result["made_up"])
-# %%

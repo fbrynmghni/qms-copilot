@@ -155,7 +155,7 @@ Columns: capa_id, source_type (ncr / audit), source_id, opened_date, due_date, c
 |---|---|---|---|
 | Defect risk | PR-AUC and recall at fixed precision vs rule baseline, target = `disposition` | Beats baseline; report honestly if not | Not started |
 | Finding classifier | Macro-F1 (clause), macro-F1 (grade), per-class report, confusion matrix | Fine-tuned model beats the TF-IDF baseline | Baseline measured (below). DistilBERT for grade trained: on par with TF-IDF, target not met, TF-IDF kept (see `docs/EVALUATION_LOG.md`) |
-| Doc Q&A | Hit@5 on the 35 Q&A pairs, citation correctness, **obsolete leak rate** (answers equal to `obsolete_answer`, out of the 17 that have one) | Leak rate = 0 | Not started |
+| Doc Q&A | Hit@5 on the 35 Q&A pairs, citation correctness, **obsolete leak rate** (answers equal to `obsolete_answer`, out of the 17 that have one) | Leak rate = 0 | Met on 35 questions: 0 leaks, 35 correct, Hit@5 35 of 35 (see `docs/EVALUATION_LOG.md`) |
 | API | Tests pass; p95 latency documented | n/a | Not started |
 
 **Baseline for the audit classifier** (TF-IDF + logistic regression, 75/25 stratified split; details in `docs/EVALUATION_LOG.md`):

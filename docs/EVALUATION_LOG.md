@@ -144,3 +144,35 @@ Takeaways:
 - A second machine gave 23 instead of 22 for obsolete in top 5. All other counts matched. The cause was not investigated.
 
 Limitations: the questions use wording close to the procedures; the filter is only as good as the register, and the index must be rebuilt after the register changes.
+
+## 2026-12-25: Written answers and obsolete leak rate
+
+**Status: measured on Febryan's machine.** Command: `uv run python -m qms_copilot.docqa.eval_answers`. Two runs on the same day; `docs/rag_answers.csv` holds the second.
+
+**Setup.** Top 5 chunks go to `gpt-oss:20b` (Ollama, temperature 0), which must answer from them only and cite the chunk id. 35 questions, 17 of them with a different answer in an obsolete revision. An automatic check compares numbers and key words; answers it did not mark as correct were read by hand.
+
+| Out of 35 questions | Current only, run 1 | Current only, run 2 | No filter, run 1 | No filter, run 2 |
+|---|---|---|---|---|
+| Correct, automatic check | 34 | 34 | 31 | 31 |
+| Correct, after reading by hand | **35** | **35** | 32 | 33 |
+| Obsolete leak, after reading by hand | **0** | **0** | 1 | 1 |
+| Incorrect, source is current | 0 | 0 | 1 | 0 |
+| Not found | 0 | 0 | 1 | 1 |
+| Answers with a real source | 35 | 35 | 34 | 34 |
+| Made-up sources | 0 | 0 | 0 | 0 |
+
+What the reading by hand changed:
+- Q022 (every run): "Five readings" is correct; the check looks for the digit 5.
+- Q010 without filter, run 1: marked as a leak, but it cites the current revision and misstates it (fishbone instead of 8D for customer complaints). Counted as incorrect.
+- Q020 without filter: a real leak. It gives 2.0 metres per minute from revision 1; the current limit is 1.7.
+- Q016 without filter: not found.
+- Q026 without filter, run 2: correct. The check removed the last word together with the citation next to it. Fixed after this run, with a test.
+
+The wording changed between runs even at temperature 0, and Q010 was wrong once and right once.
+
+Takeaways:
+- The target (leak rate 0) is met with the filter.
+- Without the filter there were fewer leaks than the search results suggested (obsolete text in the top 5 for 22 questions). A possible reason is that the model sees both revisions and the revision number in the id. This was not tested.
+- One leak in 35 is still a wrong process limit given with confidence and a source, so the filter stays on by default.
+
+Limitations: two runs with one model; only 35 questions, worded close to the procedures; answers marked correct by the automatic check with the filter were also read, those without the filter were not.
