@@ -3619,7 +3619,6 @@ name = "qms-copilot"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
-    { name = "accelerate" },
     { name = "chromadb" },
     { name = "fastapi", extra = ["standard"] },
     { name = "langchain" },
@@ -3627,8 +3626,6 @@ dependencies = [
     { name = "numpy" },
     { name = "pandas" },
     { name = "scikit-learn" },
-    { name = "torch" },
-    { name = "transformers" },
 ]
 
 [package.dev-dependencies]
@@ -3637,10 +3634,14 @@ dev = [
     { name = "pytest" },
     { name = "ruff" },
 ]
+train = [
+    { name = "accelerate" },
+    { name = "torch" },
+    { name = "transformers" },
+]
 
 [package.metadata]
 requires-dist = [
-    { name = "accelerate", specifier = ">=1.16.0" },
     { name = "chromadb", specifier = ">=1.5.9" },
     { name = "fastapi", extras = ["standard"], specifier = ">=0.168.4" },
     { name = "langchain", specifier = ">=1.7.1" },
@@ -3648,8 +3649,6 @@ requires-dist = [
     { name = "numpy", specifier = ">=2.5.5" },
     { name = "pandas", specifier = ">=3.1.2" },
     { name = "scikit-learn", specifier = ">=1.9.1" },
-    { name = "torch", specifier = ">=2.16.0" },
-    { name = "transformers", specifier = ">=5.27.1" },
 ]
 
 [package.metadata.requires-dev]
@@ -3657,6 +3656,11 @@ dev = [
     { name = "ipykernel", specifier = ">=7.4.0" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "ruff", specifier = ">=0.17.6" },
+]
+train = [
+    { name = "accelerate", specifier = ">=1.16.0" },
+    { name = "torch", specifier = ">=2.16.0" },
+    { name = "transformers", specifier = ">=5.27.1" },
 ]
 
 [[package]]

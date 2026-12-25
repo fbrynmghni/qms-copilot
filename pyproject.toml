@@ -8,7 +8,6 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
-    "accelerate>=1.16.0",
     "chromadb>=1.5.9",
     "fastapi[standard]>=0.168.4",
     "langchain>=1.7.1",
@@ -16,8 +15,6 @@ dependencies = [
     "numpy>=2.5.5",
     "pandas>=3.1.2",
     "scikit-learn>=1.9.1",
-    "torch>=2.16.0",
-    "transformers>=5.27.1",
 ]
 
 [project.scripts]
@@ -33,3 +30,11 @@ dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.6",
 ]
+train = [
+    "accelerate>=1.16.0",
+    "torch>=2.16.0",
+    "transformers>=5.27.1",
+]
+
+[tool.uv]
+default-groups = ["dev", "train"]

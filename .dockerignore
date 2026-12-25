@@ -1,0 +1,9 @@
+# Ignore everything, then allow only what the API needs
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!src
+!data/documents
+!models/api_models.joblib
+**/__pycache__

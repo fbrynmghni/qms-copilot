@@ -3,7 +3,7 @@
 An AI assistant for quality management teams: it helps classify audit findings, answer questions from controlled documents using only the current revision, and spot quality trends.
 
 > **Status (2026-12-25): work in progress. All data is synthetic. Nothing here is production-ready.**
-> Built: synthetic data generators (inspections, audit findings, controlled documents, NCR log, CAPA log), a data-cleaning pipeline, a defect-risk model with a recall-first threshold, an audit-finding classifier (TF-IDF, compared with a fine-tuned DistilBERT), document Q&A (RAG) with a revision filter, a local FastAPI service for all three, and a quality trend summary (control chart, Pareto, CAPA follow-up). Planned: demo page, deployment.
+> Built: synthetic data generators (inspections, audit findings, controlled documents, NCR log, CAPA log), a data-cleaning pipeline, a defect-risk model with a recall-first threshold, an audit-finding classifier (TF-IDF, compared with a fine-tuned DistilBERT), document Q&A (RAG) with a revision filter, a local FastAPI service for all three, a quality trend summary (control chart, Pareto, CAPA follow-up), and a Docker image for the API. Planned: demo page, deployment.
 
 ## Highlights
 
@@ -33,7 +33,8 @@ What this project shows about how I work:
 | Document Q&A (RAG) that answers from current revisions only | Done |
 | Trend summary (SPC, Pareto, CAPA status) | Done |
 | FastAPI service for the three modules | Done, runs locally |
-| Docker, deployment | Not started |
+| Docker image for the API | Done, runs locally |
+| Deployment | Not started |
 | Demo page | Not started |
 | Demo video and live link | Not started |
 
@@ -124,6 +125,7 @@ flowchart LR
         M1 --> A[FastAPI, local]
         B1 --> A
         L1 --> A
+        A --> K[Docker image, local]
         C1 --> M1[defect-risk baseline + threshold]
         G2 --> N1
         N1 --> P1[capa_log generator]
@@ -132,7 +134,7 @@ flowchart LR
         P1 --> CI
     end
     subgraph planned[Planned]
-        A -.-> DEP[Docker + deploy]
+        K -.-> DEP[Deploy]
     end
     style planned stroke-dasharray: 5 5
 ```
@@ -145,6 +147,7 @@ flowchart LR
 | Document search | Chroma, all-MiniLM-L6-v2 embeddings | Filters on revision status inside the search, runs without a server |
 | Answers | LangChain, Ollama (`gpt-oss:20b`) | LangChain connects to the model, so another provider needs no change in the answer code |
 | Service | FastAPI, Pydantic, joblib | Checks input before it reaches a model |
+| Packaging | Docker | The API runs with the same library versions on another machine |
 | Project | uv, pytest | Locked dependencies, 26 tests |
 
 ## Quick start
@@ -257,6 +260,15 @@ uv run python -m qms_copilot.api.save_models
 uv run fastapi dev src/qms_copilot/api/main.py
 ```
 
+Or run the API in Docker (after `save_models`, because the image copies the saved models from `models/`):
+
+```bash
+docker build -t qms-copilot .
+docker run --rm -p 8000:8000 -e OLLAMA_HOST=http://host.docker.internal:11434 qms-copilot
+```
+
+`host.docker.internal` is how Docker Desktop lets the container reach Ollama on your computer. Without Ollama, `/docs/ask` returns 503 and the other endpoints still work.
+
 Run the tests (after `save_models`, because the API tests load the saved models):
 
 ```bash
@@ -288,7 +300,8 @@ The pipeline normalises categories and dates, drops duplicates, converts inch va
 | RAG + vector DB | Search with revision filter built and measured (Chroma, MiniLM embeddings). LLM answers with checked sources (LangChain, gpt-oss:20b on Ollama), measured on 35 questions |
 | Trend summary (I-MR limits, run rule, Ppk, Pareto, CAPA rates) | Built and verified on the author's machine. Text output only, not in the API |
 | FastAPI service (`/risk/score`, `/findings/classify`, `/docs/ask`, `/health`) | Built, runs locally. Rejects implausible input (422) and reports a missing LLM (503) |
-| Docker, deployment | Not built |
+| Docker image | Built and run on the author's machine (arm64, 1.46 GB). The LLM runs outside the container |
+| Deployment | Not built |
 
 ## Evaluation results
 
@@ -311,6 +324,7 @@ Full detail is in [docs/EVALUATION_LOG.md](docs/EVALUATION_LOG.md).
 - **NCR and CAPA rules.** NCRs come from redip/reject batches and major audit findings. A CAPA is required for every major NCR and for a minor NCR that repeats 8 or more times within 14 days with the same root cause. CAPA due date follows SOP-QA-002 rev 3 (30 days) and an effectiveness check 90 days after completion.
 - **Recall first for defect risk.** Missing a batch that needs rework is worse than an extra check, so the threshold is chosen for recall on cross-validated train predictions, then applied once to the test set.
 - **Recall first for `major`.** A human reviews every suggestion, so a missed major finding costs more than a false alarm. The threshold targets 50% recall on validation: going higher adds mostly false alarms, because about half of the major findings carry no severity wording.
+- **Small image.** PyTorch and Transformers are only used to train DistilBERT, which the API does not use. They sit in a separate `train` dependency group and stay out of the image, which avoids a download of about 3 GB on Linux (estimated from `uv.lock`). The container runs as a normal user, not as root.
 
 ## Limitations
 
@@ -322,12 +336,13 @@ Full detail is in [docs/EVALUATION_LOG.md](docs/EVALUATION_LOG.md).
 - The coating thickness requirement table in the generator is **unverified** against ISO 1461.
 - NCR and CAPA thresholds (recurrence rule, lateness, effectiveness rate) are assumptions chosen for the simulation, not industry statistics.
 - The process shift is simulated and large, and causes and CAPA delays follow rules in the generators. The trend results show that the calculations work, not how a real plant behaves.
+- The Docker image needs `models/api_models.joblib` from a local training run, because `models/` is not committed, and it does not include an LLM.
 - ISO 9001 clauses are referenced by number and title only; no standard text is reproduced.
 - Automated tests cover only the defect-risk features and target, the audit baseline, the DistilBERT data preparation, document chunking, answer checking, the trend calculations and the API so far (26 tests, run with `uv run pytest`).
 
 ## Roadmap
 
-1. Demo page on top of the API, then Docker, deployment, demo video and live link.
+1. Demo page on top of the API, then deployment, demo video and live link.
 2. Portfolio page and write-up.
 
 Planned timeline: 2026-12-07 to 2027-01-24.
@@ -343,6 +358,7 @@ src/qms_copilot/
   risk/                 data (features, target, leakage check), baseline, threshold, cv
   docqa/                document chunks, vector index, answers with sources, search and answer evaluation
   findings/             audit findings: TF-IDF baseline, DistilBERT, comparison, final check
+Dockerfile              image for the API (`.dockerignore` lists what goes in)
 tests/                  pytest tests, one file per module
 notebooks/              cleaning practice notebook
 docs/                   PROJECT_BRIEF.md, EVALUATION_LOG.md
