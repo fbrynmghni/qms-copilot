@@ -11,6 +11,7 @@ from qms_copilot.risk.data import load_xy
 N_SPLITS = 5
 N_REPEATS = 3  # 15 train/test splits in total
 
+# %% Run
 if __name__ == "__main__":
     X, y = load_xy()
     X["product_type"] = X["product_type"].astype("category")

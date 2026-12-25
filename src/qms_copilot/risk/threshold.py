@@ -25,6 +25,7 @@ def pick_threshold(y_true, proba, target_recall: float = TARGET_RECALL) -> float
     return float(thresholds[ok].max())
 
 
+# %% Run
 if __name__ == "__main__":
     X, y = load_xy()
     X["product_type"] = X["product_type"].astype("category")

@@ -261,6 +261,7 @@ def generate_findings(n: int, rng: np.random.Generator) -> pd.DataFrame:
     return df
 
 
+# %% Run
 if __name__ == "__main__":
     rng = np.random.default_rng(AUDIT_SEED)
     findings = generate_findings(N_FINDINGS, rng)

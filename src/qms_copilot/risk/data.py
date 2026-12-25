@@ -34,6 +34,7 @@ def load_xy(path=RAW_DIR / "inspections_clean.csv") -> tuple[pd.DataFrame, pd.Se
     return X, y
 
 
+# %% Run
 if __name__ == "__main__":
     X, y = load_xy()
     print(X.shape, y.shape)

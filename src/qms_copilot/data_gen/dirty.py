@@ -92,6 +92,7 @@ def make_dirty(clean: pd.DataFrame, rng: np.random.Generator, rates: dict = RATE
     return df
 
 
+# %% Run
 if __name__ == "__main__":
     clean = pd.read_csv(CLEAN_PATH)
     rng = np.random.default_rng(DIRTY_SEED)

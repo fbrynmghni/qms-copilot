@@ -445,6 +445,7 @@ def build_documents():
     return pd.DataFrame(register_rows), qa
 
 
+# %% Run
 if __name__ == "__main__":
     DOCS_DIR.mkdir(parents=True, exist_ok=True)
     register, qa = build_documents()

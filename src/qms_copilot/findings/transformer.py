@@ -82,6 +82,7 @@ def make_trainer(fit: pd.DataFrame, val: pd.DataFrame, tokenizer) -> Trainer:
     )
 
 
+# %% Run
 if __name__ == "__main__":
     print("device:", pick_device())
     tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)

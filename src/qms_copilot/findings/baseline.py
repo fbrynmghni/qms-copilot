@@ -38,6 +38,7 @@ def evaluate(target: str, train: pd.DataFrame, test: pd.DataFrame) -> str:
     return classification_report(test[target], pred, digits=3, zero_division=0)
 
 
+# %% Run
 if __name__ == "__main__":
     train, test = load_split()
     print(f"train={len(train)} test={len(test)}")

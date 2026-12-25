@@ -46,6 +46,7 @@ def evaluate(name: str, model, X_test, y_test, threshold: float = 0.5) -> dict:
     }
 
 
+# %% Run
 if __name__ == "__main__":
     X, y = load_xy()
     X["product_type"] = X["product_type"].astype("category")
