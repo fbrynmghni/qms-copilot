@@ -1,0 +1,41 @@
+/* Pixel look: square corners, hard shadows, colors from the banner */
+.stMainBlockContainer { max-width: 1120px; padding: 3rem 1.5rem; }
+.stImage img { image-rendering: pixelated; border: 4px solid #121A1B; }
+
+.stForm { background: #283738; border: 4px solid #121A1B; }
+
+.stFormSubmitButton button {
+  background: #EF7B2E; color: #121A1B;
+  border: none; box-shadow: 4px 4px 0 #121A1B;
+}
+.stFormSubmitButton button:hover { background: #F2C230; color: #121A1B; }
+.stFormSubmitButton button:active { transform: translate(4px, 4px); box-shadow: none; }
+
+/* The robot and its speech bubble */
+.robot { display: flex; align-items: flex-start; gap: 24px; }
+.robot img { width: 78px; image-rendering: pixelated; margin-top: 12px; }
+.bubble {
+  flex: 1; position: relative; background: #F4ECD8; color: #121A1B;
+  padding: 16px 20px; box-shadow: 6px 6px 0 #121A1B; overflow-wrap: anywhere; line-height: 1.25;
+}
+.bubble::before {
+  content: ""; position: absolute; left: -12px; top: 40px;
+  width: 12px; height: 12px; background: #F4ECD8;
+}
+.bubble p { margin: 0 0 8px; }
+.bubble .main { font-size: 1.6rem; }
+
+.stamp { display: inline-block; border: 3px solid; padding: 2px 10px; margin: 4px 8px 4px 0; }
+.green { color: #1F6B2E; }
+.amber { color: #8A4B00; }
+.red { color: #A8231A; }
+
+/* Score bar made of 20 blocks */
+.score { position: relative; height: 24px; margin: 40px 0 16px; background: #CFC6B0; }
+.score .fill { height: 100%; }
+.score .blocks {
+  position: absolute; inset: 0;
+  background: repeating-linear-gradient(90deg, transparent 0 calc(5% - 3px), #F4ECD8 calc(5% - 3px) 5%);
+}
+.score .limit { position: absolute; top: -8px; height: 40px; border-left: 4px solid #121A1B; }
+.score .limit span { position: absolute; bottom: 40px; transform: translateX(-50%); white-space: nowrap; }

@@ -147,7 +147,7 @@ flowchart LR
 | Service | FastAPI, Pydantic, joblib | Checks input before it reaches a model |
 | Packaging | Docker, Render | The API runs with the same library versions on the laptop and the server |
 | Demo page | Streamlit | Forms and buttons only: it calls the API and holds no model and no key |
-| Project | uv, pytest | Locked dependencies, 32 tests |
+| Project | uv, pytest | Locked dependencies, 34 tests |
 
 ## Quick start
 
@@ -346,7 +346,7 @@ Full detail is in [docs/EVALUATION_LOG.md](docs/EVALUATION_LOG.md).
 - The process shift is simulated and large, and causes and CAPA delays follow rules in the generators. The trend results show that the calculations work, not how a real plant behaves.
 - The live API runs on free plans: it sleeps when unused, a document question took about 6 seconds in a first check, and the LLM allows about 100 questions a day. The 35-question evaluation was run with the local model, not with Groq.
 - ISO 9001 clauses are referenced by number and title only; no standard text is reproduced.
-- Automated tests cover only the defect-risk features and target, the audit baseline, the DistilBERT data preparation, document chunking, answer checking, the trend calculations, the API and the demo page so far (32 tests, run with `uv run pytest`).
+- Automated tests cover only the defect-risk features and target, the audit baseline, the DistilBERT data preparation, document chunking, answer checking, the trend calculations, the API and the demo page so far (34 tests, run with `uv run pytest`).
 
 ## Roadmap
 

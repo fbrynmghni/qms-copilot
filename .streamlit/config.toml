@@ -1,0 +1,16 @@
+[theme]
+base = "dark"
+primaryColor = "#EF7B2E"
+backgroundColor = "#1F2B2C"
+secondaryBackgroundColor = "#13201F"
+textColor = "#F4ECD8"
+linkColor = "#F2C230"
+borderColor = "#5D7270"
+showWidgetBorder = true
+baseRadius = "none"
+buttonRadius = "none"
+baseFontSize = 21
+font = "VT323:https://fonts.googleapis.com/css2?family=VT323&display=swap"
+
+[client]
+toolbarMode = "minimal"
