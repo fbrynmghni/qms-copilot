@@ -61,6 +61,8 @@
 /* The banner takes the height of the tiles next to it */
 .stElementContainer:has(.stImage) { flex: 1; }
 .stElementContainer:has(.stImage) :is(div, img) { height: 100%; }
+/* No fullscreen button on the banner: it is decoration, and the rule above would stretch the button */
+.stElementContainer:has(.stImage) .stElementToolbar { display: none; }
 
 /* Narrower screens: tiles go below the banner */
 @media (max-width: 1280px) {
