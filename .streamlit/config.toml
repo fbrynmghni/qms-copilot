@@ -9,7 +9,7 @@ borderColor = "#5D7270"
 showWidgetBorder = true
 baseRadius = "none"
 buttonRadius = "none"
-baseFontSize = 21
+baseFontSize = 18
 font = "VT323:https://fonts.googleapis.com/css2?family=VT323&display=swap"
 
 [client]

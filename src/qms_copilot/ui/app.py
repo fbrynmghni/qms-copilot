@@ -19,8 +19,7 @@ QUESTIONS = {
     "Zinc bath": "What is the operating temperature of the zinc bath?",
     "Flux": "What is the flux solution temperature?",
     "Thermometers": "How often are bath thermometers calibrated?",
-    "Late CAPA": "Within how many days must a corrective action be completed?",
-    "Bahasa Indonesia": "Berapa suhu operasi zinc bath yang diizinkan?",
+    "Indonesian": "Berapa suhu operasi zinc bath yang diizinkan?",
     "Annual leave": "How many days of annual leave does an operator get?",
 }
 FINDINGS = {
@@ -31,23 +30,6 @@ FINDINGS = {
     "Hold tag": "Nonconforming items were stored without a red hold tag.",
 }
 GRADE_COLORS = {"major": "red", "minor": "amber", "OFI": "green"}
-# Test results from docs/EVALUATION_LOG.md
-RESULTS = {
-    "35/35": "test questions answered right, all with a source",
-    "0": "test answers from an obsolete revision",
-    "35/52": "major findings caught, up from 24 before tuning",
-    "73%": "of rework caught by checking 29% of batches",
-}
-STEPS = {
-    "1. Search": "I look only in revisions that are in force.",
-    "2. Answer": "An LLM answers from the text I found.",
-    "3. Check": "I confirm that the source it names is real.",
-}
-GRADES = {
-    "major": "The system fails or a requirement is not met at all.",
-    "minor": "A single lapse. The system still works.",
-    "OFI": "No violation, but there is a way to improve.",
-}
 CLAUSES = {
     "6.1": "Risks and opportunities", "7.1.4": "Work environment", "7.1.5": "Measuring equipment",
     "7.2": "Competence", "7.5": "Documents and records", "8.4": "Suppliers",
@@ -107,17 +89,17 @@ def stamp(text: str, color: str) -> str:
     return f'<span class="stamp {color}">{escape(text)}</span>'
 
 
-def panel(title: str, rows: dict[str, str], columns: int = 1) -> None:
+def panel(title: str, rows: dict[str, str], layout: str = "") -> None:
     """A titled list that stretches to the bottom of its column."""
     items = "".join(f"<li><b>{escape(name)}</b><span>{escape(text)}</span></li>" for name, text in rows.items())
-    st.html(f'<div class="panel grow"><h4>{escape(title)}</h4><ul class="cols{columns}">{items}</ul></div>')
+    st.html(f'<div class="panel grow"><h4>{escape(title)}</h4><ul class="{layout}">{items}</ul></div>')
 
 
 def current_documents() -> dict[str, str]:
-    """Number, title and revision of every document that is in force."""
+    """Title and revision of every document that is in force."""
     with REGISTER.open(encoding="utf-8", newline="") as file:
         return {
-            row["doc_id"]: f"{row['title']}, rev {row['revision']}"
+            row["title"]: f"rev {row['revision']}"
             for row in csv.DictReader(file) if row["status"] == "current"
         }
 
@@ -148,24 +130,22 @@ def show_answer(result: dict) -> None:
 
 
 def question_tab() -> None:
-    left, right = st.columns([4, 5], gap="small")
+    left, right = st.columns([2, 3], gap="small")
     with left:
         text = text_form("question", "Your question", "Ask", QUESTIONS, 500)
-        panel("How I answer", STEPS)
     with right:
         if not text:
             robot_says("<p>Ask me about a plant procedure, in English or Indonesian. I only read the current revisions.</p>")
         elif result := call_api("/docs/ask", {"text": text}):
             show_answer(result)
         documents = current_documents()
-        panel(f"{len(documents)} current documents I can read", documents, columns=2)
+        panel(f"{len(documents)} current documents I can read", documents, "names")
 
 
 def finding_tab() -> None:
-    left, right = st.columns([4, 5], gap="small")
+    left, right = st.columns([2, 3], gap="small")
     with left:
         text = text_form("finding", "Audit finding", "Suggest clause and grade", FINDINGS, 2000)
-        panel("What the grades mean", GRADES)
     with right:
         if not text:
             robot_says("<p>Give me an audit finding. I suggest the ISO 9001 clause and the grade.</p>")
@@ -175,24 +155,24 @@ def finding_tab() -> None:
                 stamp(result["grade"], GRADE_COLORS.get(result["grade"], "amber")),
                 "<p>An auditor decides the final clause and grade.</p>",
             )
-        panel("ISO 9001 clauses I know", CLAUSES, columns=2)
+        panel("ISO 9001 clauses I know", CLAUSES, "cols3")
 
 
 def risk_tab() -> None:
-    left, right = st.columns([4, 5], gap="small")
+    left, right = st.columns([2, 3], gap="small")
     with left, st.form("risk"):
-        steel, bath = st.columns(2)
+        steel, bath, dip = st.columns(3)
         batch = {
             "product_type": steel.selectbox("Product type", ["structural", "plate", "pipe", "fastener"]),
-            "steel_thickness_mm": steel.number_input("Steel thickness (mm)", 0.5, 100.0, 6.0),
-            "steel_si_pct": steel.number_input("Silicon in steel (%)", 0.0, 1.0, 0.03, format="%.3f"),
-            "surface_area_m2": steel.number_input("Surface area (m²)", 0.01, 1000.0, 4.0),
-            "bath_temp_c": bath.number_input("Zinc bath temperature (°C)", 420.0, 500.0, 447.5),
-            "immersion_time_s": bath.number_input("Immersion time (s)", 10, 1800, 150),
-            "withdrawal_speed_m_min": bath.number_input("Withdrawal speed (m/min)", 0.1, 10.0, 1.5),
+            "steel_thickness_mm": steel.number_input("Thickness (mm)", 0.5, 100.0, 6.0),
+            "steel_si_pct": steel.number_input("Silicon (%)", 0.0, 1.0, 0.03, format="%.3f"),
+            "surface_area_m2": bath.number_input("Surface area (m²)", 0.01, 1000.0, 4.0),
             "month": bath.selectbox("Month", range(1, 13), index=5, format_func=lambda m: calendar.month_name[m]),
+            "bath_temp_c": bath.number_input("Zinc bath (°C)", 420.0, 500.0, 447.5),
+            "immersion_time_s": dip.number_input("Immersion (s)", 10, 1800, 150),
+            "withdrawal_speed_m_min": dip.number_input("Withdrawal (m/min)", 0.1, 10.0, 1.5),
         }
-        submitted = st.form_submit_button("Score this batch", type="primary")
+        submitted = dip.form_submit_button("Score this batch", type="primary")
     with right:
         if not submitted:
             robot_says("<p>Give me the process settings. I tell you if this batch should be checked first.</p>")
@@ -214,10 +194,7 @@ def risk_tab() -> None:
 st.set_page_config(page_title="QMS Copilot", layout="wide")
 st.html(HERE / "style.css")
 st.write("Find the current procedure, sort audit findings and pick which batch to check first.")
-banner, results = st.columns([5, 3], gap="small")
-banner.image(HERE / "assets" / "banner.gif", width="stretch")
-tiles = "".join(f"<div><b>{value}</b><span>{text}</span></div>" for value, text in RESULTS.items())
-results.html(f'<div class="tiles grow">{tiles}</div>')
+st.image(HERE / "assets" / "banner.gif", width="stretch")
 
 tabs = st.tabs(["Procedures", "Audit findings", "Batch risk"])
 for tab, show in zip(tabs, [question_tab, finding_tab, risk_tab]):
@@ -225,6 +202,6 @@ for tab, show in zip(tabs, [question_tab, finding_tab, risk_tab]):
         show()
 
 st.caption(
-    "The plant and all data are fictional. The results were measured on test data with a local LLM. Do not enter real company data. "
+    "The plant and all data are fictional. Do not enter real company data. "
     "[Code and evaluation on GitHub](https://github.com/fbrynmghni/qms-copilot)"
 )
