@@ -1,3 +1,4 @@
+import re
 from types import SimpleNamespace
 
 import pytest
@@ -72,3 +73,15 @@ def test_banner_fits_streamlit_width_limit():
     width = int.from_bytes(banner.read_bytes()[6:8], "little")
 
     assert width <= 1460
+
+
+def test_limits_on_the_page_match_the_current_documents():
+    register = (RAW_DIR.parent / "documents" / "doc_register.csv").read_text(encoding="utf-8")
+    page = bubble(AppTest.from_file(str(APP)).run())
+    limits = re.findall(r"<span>([^<]+) \(([\w-]+), rev (\d+)\)</span>", page)
+
+    assert len(limits) == 5
+    for limit, document, revision in limits:
+        file = f"{document}_rev{revision}.md"
+        assert limit in (RAW_DIR.parent / "documents" / file).read_text(encoding="utf-8")
+        assert next(row for row in register.splitlines() if row.endswith(file)).split(",")[6] == "current"

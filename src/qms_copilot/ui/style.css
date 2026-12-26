@@ -1,6 +1,8 @@
 /* Pixel look: square corners, hard shadows, colors from the banner */
-.stMainBlockContainer { max-width: 1120px; padding: 3rem 1.5rem; }
-.stImage img { image-rendering: pixelated; border: 4px solid #121A1B; }
+.stMainBlockContainer { max-width: none; padding: 0.9rem 1.2rem; }
+.stMainBlockContainer > .stVerticalBlock { gap: 0.6rem; }
+.stAppHeader { background: transparent; }
+.stImage img { image-rendering: pixelated; border: 4px solid #121A1B; object-fit: cover; object-position: left; }
 
 .stForm { background: #283738; border: 4px solid #121A1B; }
 
@@ -15,7 +17,7 @@
 .robot { display: flex; align-items: flex-start; gap: 24px; }
 .robot img { width: 78px; image-rendering: pixelated; margin-top: 12px; }
 .bubble {
-  flex: 1; position: relative; background: #F4ECD8; color: #121A1B;
+  flex: 1; min-height: 114px; position: relative; background: #F4ECD8; color: #121A1B;
   padding: 16px 20px; box-shadow: 6px 6px 0 #121A1B; overflow-wrap: anywhere; line-height: 1.25;
 }
 .bubble::before {
@@ -39,3 +41,36 @@
 }
 .score .limit { position: absolute; top: -8px; height: 40px; border-left: 4px solid #121A1B; }
 .score .limit span { position: absolute; bottom: 40px; transform: translateX(-50%); white-space: nowrap; }
+
+/* Dark boxes that stretch, so both columns end at the same height */
+.stColumn > .stVerticalBlock { height: 100%; gap: 0.6rem; }
+.stElementContainer:has(.grow, .stForm), .stLayoutWrapper:has(> .stForm) { flex: 1; }
+.stHtml:has(.grow), .grow { height: 100%; }
+.panel, .tiles > div { background: #283738; border: 4px solid #121A1B; }
+.panel { padding: 10px 16px; display: flex; flex-direction: column; }
+.panel h4 { margin: 0 0 4px; padding: 0; color: #F2C230; font-size: 1.1rem; font-weight: 400; }
+.panel ul { flex: 1; display: grid; gap: 0 24px; margin: 0; padding: 0; list-style: none; }
+.panel .cols2 { grid-template-columns: 1fr 1fr; }
+.panel li { display: flex; gap: 10px; align-items: center; margin: 0; border-top: 2px solid #3A4A48; line-height: 1.05; }
+.panel b { flex: 0 0 5.4em; color: #EF9A5E; font-weight: 400; }
+
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+.tiles > div { padding: 8px 14px; display: flex; flex-direction: column; justify-content: center; line-height: 1.05; }
+.tiles b { color: #F2C230; font-size: 2.1rem; font-weight: 400; line-height: 1; }
+
+/* The banner takes the height of the tiles next to it */
+.stElementContainer:has(.stImage) { flex: 1; }
+.stElementContainer:has(.stImage) :is(div, img) { height: 100%; }
+
+/* Narrower screens: tiles go below the banner */
+@media (max-width: 1280px) {
+  .stHorizontalBlock:has(.tiles) { flex-wrap: wrap; }
+  .stHorizontalBlock:has(.tiles) > .stColumn { flex: 1 1 100%; min-width: 100%; }
+  .tiles { grid-template-columns: repeat(4, 1fr); }
+}
+@media (max-width: 640px) {
+  .tiles { grid-template-columns: 1fr 1fr; }
+  .panel .cols2 { grid-template-columns: 1fr; }
+  .panel li { padding: 4px 0; }
+  .stMainBlockContainer { padding-top: 3.2rem; }
+}

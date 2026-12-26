@@ -2,6 +2,7 @@
 
 import base64
 import calendar
+import csv
 import os
 import re
 from html import escape
@@ -12,18 +13,54 @@ import streamlit as st
 
 HERE = Path(__file__).parent
 ROBOT = base64.b64encode((HERE / "assets" / "robot.png").read_bytes()).decode()
+REGISTER = HERE.parents[2] / "data" / "documents" / "doc_register.csv"
 API_URL = os.getenv("QMS_API_URL", "https://qms-copilot-y76a.onrender.com")
 QUESTIONS = {
     "Zinc bath": "What is the operating temperature of the zinc bath?",
     "Flux": "What is the flux solution temperature?",
+    "Thermometers": "How often are bath thermometers calibrated?",
+    "Late CAPA": "Within how many days must a corrective action be completed?",
     "Annual leave": "How many days of annual leave does an operator get?",
 }
 FINDINGS = {
     "Calibration": "The calibration of the thickness gauge had expired.",
     "Old procedure": "An obsolete revision of the work instruction was in use at the zinc bath.",
     "Training": "No training record was available for one operator.",
+    "Supplier": "The supplier evaluation of the zinc vendor was not done this year.",
+    "Hold tag": "Nonconforming items were stored without a red hold tag.",
 }
 GRADE_COLORS = {"major": "red", "minor": "amber", "OFI": "green"}
+# Test results from docs/EVALUATION_LOG.md
+RESULTS = {
+    "35/35": "test questions answered right, all with a source",
+    "0": "test answers from an obsolete revision",
+    "35/52": "major findings caught, up from 24 before tuning",
+    "73%": "of rework caught by checking 29% of batches",
+}
+STEPS = {
+    "1. Search": "I look only in revisions that are in force.",
+    "2. Answer": "An LLM answers from the text I found.",
+    "3. Check": "I confirm that the source it names is real.",
+}
+GRADES = {
+    "major": "The system fails or a requirement is not met at all.",
+    "minor": "A single lapse. The system still works.",
+    "OFI": "No violation, but there is a way to improve.",
+}
+CLAUSES = {
+    "6.1": "Risks and opportunities", "7.1.4": "Work environment", "7.1.5": "Measuring equipment",
+    "7.2": "Competence", "7.5": "Documents and records", "8.4": "Suppliers",
+    "8.5.1": "Production control", "8.5.2": "Traceability", "8.7": "Nonconforming output",
+    "9.1.1": "Monitoring and analysis", "9.2": "Internal audit", "10.2": "Corrective action",
+}
+# What to control, the limit, and the procedure it comes from. A test checks these against the documents.
+LIMITS = [
+    ("Zinc bath", "445 to 450 degrees Celsius", "WI-PRD-004_rev3"),
+    ("Immersion", "at least 60 seconds", "WI-PRD-005_rev2"),
+    ("Withdrawal", "maximum speed of 1.7 metres per minute", "WI-PRD-005_rev2"),
+    ("Flux", "60 to 70 degrees Celsius", "WI-PRD-001_rev2"),
+    ("Pickling acid", "12 to 16 percent", "WI-PRD-001_rev2"),
+]
 
 
 # Step 1: one place that talks to the API
@@ -69,6 +106,21 @@ def stamp(text: str, color: str) -> str:
     return f'<span class="stamp {color}">{escape(text)}</span>'
 
 
+def panel(title: str, rows: dict[str, str], columns: int = 1) -> None:
+    """A titled list that stretches to the bottom of its column."""
+    items = "".join(f"<li><b>{escape(name)}</b><span>{escape(text)}</span></li>" for name, text in rows.items())
+    st.html(f'<div class="panel grow"><h4>{escape(title)}</h4><ul class="cols{columns}">{items}</ul></div>')
+
+
+def current_documents() -> dict[str, str]:
+    """Number, title and revision of every document that is in force."""
+    with REGISTER.open(encoding="utf-8", newline="") as file:
+        return {
+            row["doc_id"]: f"{row['title']}, rev {row['revision']}"
+            for row in csv.DictReader(file) if row["status"] == "current"
+        }
+
+
 def source_stamp(source: str) -> str:
     """Turn an id such as WI-PRD-004_rev3_s2 into a readable stamp."""
     document, revision, section = re.fullmatch(r"(.+)_rev(\d+)_s(\d+)", source).groups()
@@ -83,28 +135,36 @@ def score_bar(score: float, limit: float) -> str:
         <div class="limit" style="left:{limit:.1%}"><span>Limit {limit}</span></div></div>"""
 
 
-# Step 3: one function per tab, form on the left and result on the right
+# Step 3: one function per tab, form on the left, result and reference list on the right
+def show_answer(result: dict) -> None:
+    if not result["found"]:
+        robot_says('<p class="main">Not found in the current procedures.</p>')
+        return
+    answer = re.sub(r"\s*[\[【][^\]】]*_rev\d+_s\d+[\]】]", "", result["answer"])
+    robot_says(f'<p class="main">{escape(answer)}</p>', *map(source_stamp, result["sources"]))
+    if not result["sources_ok"]:
+        st.warning("The source could not be confirmed. Check the procedure before you use this answer.")
+
+
 def question_tab() -> None:
-    left, right = st.columns(2, gap="large")
+    left, right = st.columns([4, 5], gap="small")
     with left:
         text = text_form("question", "Your question", "Ask", QUESTIONS, 500)
+        panel("How I answer", STEPS)
     with right:
         if not text:
             robot_says("<p>Ask me about a plant procedure. I only read the current revisions.</p>")
         elif result := call_api("/docs/ask", {"text": text}):
-            if not result["found"]:
-                robot_says('<p class="main">Not found in the current procedures.</p>')
-                return
-            answer = re.sub(r"\s*[\[【][^\]】]*_rev\d+_s\d+[\]】]", "", result["answer"])
-            robot_says(f'<p class="main">{escape(answer)}</p>', *map(source_stamp, result["sources"]))
-            if not result["sources_ok"]:
-                st.warning("The source could not be confirmed. Check the procedure before you use this answer.")
+            show_answer(result)
+        documents = current_documents()
+        panel(f"{len(documents)} current documents I can read", documents, columns=2)
 
 
 def finding_tab() -> None:
-    left, right = st.columns(2, gap="large")
+    left, right = st.columns([4, 5], gap="small")
     with left:
         text = text_form("finding", "Audit finding", "Suggest clause and grade", FINDINGS, 2000)
+        panel("What the grades mean", GRADES)
     with right:
         if not text:
             robot_says("<p>Give me an audit finding. I suggest the ISO 9001 clause and the grade.</p>")
@@ -114,10 +174,11 @@ def finding_tab() -> None:
                 stamp(result["grade"], GRADE_COLORS.get(result["grade"], "amber")),
                 "<p>An auditor decides the final clause and grade.</p>",
             )
+        panel("ISO 9001 clauses I know", CLAUSES, columns=2)
 
 
 def risk_tab() -> None:
-    left, right = st.columns([5, 4], gap="medium")
+    left, right = st.columns([4, 5], gap="small")
     with left, st.form("risk"):
         steel, bath = st.columns(2)
         batch = {
@@ -143,13 +204,19 @@ def risk_tab() -> None:
                 message, score_bar(result["rework_score"], result["threshold"]),
                 f"<p>Score {result['rework_score']}. It ranks batches and is not a probability.</p>",
             )
+        panel("Limits in the current procedures", {
+            name: f"{limit} ({source.replace('_rev', ', rev ')})" for name, limit, source in LIMITS
+        })
 
 
 # Step 4: the page
 st.set_page_config(page_title="QMS Copilot", layout="wide")
 st.html(HERE / "style.css")
-st.image(HERE / "assets" / "banner.gif", width="stretch")
 st.write("Find the current procedure, sort audit findings and pick which batch to check first.")
+banner, results = st.columns([5, 3], gap="small")
+banner.image(HERE / "assets" / "banner.gif", width="stretch")
+tiles = "".join(f"<div><b>{value}</b><span>{text}</span></div>" for value, text in RESULTS.items())
+results.html(f'<div class="tiles grow">{tiles}</div>')
 
 tabs = st.tabs(["Procedures", "Audit findings", "Batch risk"])
 for tab, show in zip(tabs, [question_tab, finding_tab, risk_tab]):
@@ -157,6 +224,6 @@ for tab, show in zip(tabs, [question_tab, finding_tab, risk_tab]):
         show()
 
 st.caption(
-    "The plant and all data are fictional. Do not enter real company data. "
+    "The plant and all data are fictional. The results were measured on test data with a local LLM. Do not enter real company data. "
     "[Code and evaluation on GitHub](https://github.com/fbrynmghni/qms-copilot)"
 )
