@@ -177,6 +177,37 @@ Takeaways:
 
 Limitations: two runs with one model; only 35 questions, worded close to the procedures; answers marked correct by the automatic check with the filter were also read, those without the filter were not.
 
+## 2026-12-26: Questions in Indonesian, and low reasoning effort
+
+**Status: answers measured on Febryan's machine; search counts and token counts measured by Claude with the same code and `gpt-oss:20b`.** Commands: `docqa.eval_indonesian` and `docqa.eval_answers`.
+
+**Problem.** The embedding model (all-MiniLM-L6-v2) is made for English. The same 35 questions, written in Indonesian and searched as they are, find less:
+
+| Right document and revision in the top 5 | Out of 35 |
+|---|---|
+| English question | 35 |
+| Indonesian question, not translated | 25 |
+
+**Change.** A question without a common English word is first translated by the LLM. The translation is only used for the search; the answer prompt gets the original question and asks for the same language. The model now runs with low reasoning effort, because copying a fact from an excerpt needs little thinking. In one example, translation and answer together took 304 output tokens at the default effort. At low effort the first 8 test questions took about 128 on average. The API also remembers its last 200 answers.
+
+| Out of 35 questions | English, current only | English, no filter | Indonesian, current only |
+|---|---|---|---|
+| Correct, automatic check | 34 | 32 | 28 |
+| Correct, after reading by hand | **35** | 33 | **34** |
+| Obsolete leak, after reading by hand | **0** | 1 | **0** |
+| Incorrect, source is current | 0 | 0 | 1 |
+| Not found | 0 | 1 | 0 |
+| Answers with a real source | 35 | 34 | 35 |
+
+What the reading by hand changed (Indonesian):
+- Q004, Q005, Q014, Q020 and Q026 are correct. The expected answers are in English, and 1.7 is written as 1,7.
+- Q028 is correct ("Ya"). The check marked it as a leak because the obsolete answer "No" is too short for it to compare. Fixed after this run, with a test.
+- Q021 is wrong. "Berapa waktu celup minimum?" was translated as "minimum dip time", but the procedure says "immersion". The search returned the re-dip procedure and the model answered 3 minutes instead of 60 seconds. When the question names the zinc bath, the right procedure is in the top 5 again.
+
+Q021 was left as it is. Adjusting the translation prompt to this question would make the test look better without showing that other questions improve.
+
+Limitations: one run per language with the new setting; the Indonesian questions were written by Claude and use wording close to the procedures; the expected answers are in English, so more answers need reading by hand; the speed on the live server was not measured here.
+
 ## 2026-12-25: Quality trends (control chart, Pareto, CAPA)
 
 Commands: `uv run python -m qms_copilot.ci.spc` and `uv run python -m qms_copilot.ci.summary`. Seed 42, run on the author's machine.

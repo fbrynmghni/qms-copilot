@@ -170,7 +170,7 @@ Columns: capa_id, source_type (ncr / audit), source_id, opened_date, due_date, c
 Note: metrics on synthetic data prove the **pipeline works**, not that a model would perform the same on real plant data. Text is template-based, so it is easier than real audit reports. This is stated in the README.
 
 ## 8. Out of scope (MVP)
-User login/roles, real ERP/MES integration, OCR of scanned documents, multi-language, mobile app, automatic writing of CAPA actions without human review.
+User login/roles, real ERP/MES integration, OCR of scanned documents, languages other than English and Indonesian (Indonesian questions were added on 2026-12-26), mobile app, automatic writing of CAPA actions without human review.
 
 ## 9. Assumptions and risks
 | Risk | Mitigation |

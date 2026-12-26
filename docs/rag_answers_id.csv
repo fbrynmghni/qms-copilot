@@ -1,0 +1,36 @@
+current_only,qa_id,question,expected,answer,label,has_source,made_up_source
+True,Q001,Seberapa sering dokumen terkendali harus ditinjau ulang?,3 years,Dokumen terkendali harus ditinjau ulang setidaknya setiap 3 tahun. [SOP-DC-001_rev4_s2],correct,True,False
+True,Q002,Dalam berapa hari kerja revisi yang sudah tidak berlaku harus ditarik dari area kerja?,2 working days,Dalam 2 hari kerja setelah rilis revisi baru. [SOP-DC-001_rev4_s2],correct,True,False
+True,Q003,Berapa lama revisi dokumen yang sudah tidak berlaku disimpan di arsip?,5 years,Dokumen yang sudah tidak berlaku disimpan di arsip selama 5 tahun. [SOP-DC-001_rev4_s2],correct,True,False
+True,Q004,Siapa yang menyetujui dokumen terkendali yang baru atau diubah?,Document Control Manager,Dokumen terkendali yang baru atau diubah disetujui oleh Manajer Kontrol Dokumen. [SOP-DC-001_rev4_s2],check by hand,True,False
+True,Q005,Apa warna hold tag untuk produk yang tidak sesuai?,red,Warna hold tag untuk produk yang tidak sesuai adalah merah. [SOP-QA-001_rev3_s2],check by hand,True,False
+True,Q006,Dalam berapa jam QC harus membuat NCR?,24 hours,QC harus membuat NCR dalam 24 jam. [SOP-QA-001_rev3_s2],correct,True,False
+True,Q007,Siapa yang memutuskan disposisi produk yang tidak sesuai?,QA Manager and Production Manager,Disposisi produk yang tidak sesuai diputuskan oleh QA Manager dan Production Manager. [SOP-QA-001_rev3_s2],correct,True,False
+True,Q008,Dalam berapa hari tindakan korektif harus selesai?,30 days,Tindakan korektif harus selesai dalam 30 hari sejak pembukaan rekaman CAPA. [SOP-QA-002_rev2_s2],correct,True,False
+True,Q009,Berapa hari setelah selesai QA memeriksa efektivitas tindakan korektif?,90 days,QA memeriksa efektivitas tindakan korektif 90 hari setelah tindakan tersebut selesai. [SOP-QA-002_rev2_s2],correct,True,False
+True,Q010,Metode analisis akar masalah apa yang dipakai untuk tindakan korektif?,the 5-Why method or a fishbone diagram (8D is required for customer complaints),Metode analisis akar masalah yang dipakai untuk tindakan korektif adalah 5‑Why atau diagram fishbone (8D diperlukan untuk keluhan pelanggan). [SOP-QA-002_rev2_s2],correct,True,False
+True,Q011,Seberapa sering setiap proses harus diaudit?,every 12 months,Setiap proses harus diaudit setidaknya sekali setiap 12 bulan. [SOP-QA-003_rev2_s2],correct,True,False
+True,Q012,Dalam berapa hari auditee harus menanggapi laporan audit?,14 days,Auditee harus menanggapi laporan audit dalam 14 hari. [SOP-QA-003_rev2_s2],correct,True,False
+True,Q013,Berapa bulan sekali termometer bath dikalibrasi?,every 6 months,Bath thermometers dikalibrasi setiap 6 bulan. [SOP-QA-004_rev3_s2],correct,True,False
+True,Q014,Seberapa sering alat ukur tebal lapisan diverifikasi dengan foil referensi?,at the start of every shift,Alat ukur tebal lapisan diverifikasi dengan foil referensi pada awal setiap shift. [SOP-QA-004_rev3_s2],check by hand,True,False
+True,Q015,Berapa konsentrasi asam klorida untuk pickling?,12 to 16 percent,Konsentrasi asam klorida untuk pickling adalah 12 hingga 16 persen. [WI-PRD-001_rev2_s2],correct,True,False
+True,Q016,Berapa suhu larutan flux?,60 to 70 degrees Celsius,Suhu larutan flux adalah antara 60 hingga 70 derajat Celsius. [WI-PRD-001_rev2_s2],correct,True,False
+True,Q017,Berapa suhu operasi zinc bath yang diizinkan?,445 to 450 degrees Celsius,Suhu operasi zinc bath yang diizinkan adalah antara 445 hingga 450 derajat Celsius. [WI-PRD-004_rev3_s2],correct,True,False
+True,Q018,Seberapa sering operator harus membaca dan mencatat suhu zinc bath?,every 2 hours,Operator harus membaca dan mencatat suhu zinc bath setiap 2 jam. [WI-PRD-004_rev3_s2],correct,True,False
+True,Q019,Setelah berapa menit suhu di luar batas produksi di kettle harus dihentikan?,30 minutes,"Setelah 30 menit suhu berada di luar jendela produksi, produksi di kettle tersebut harus dihentikan. [WI-PRD-004_rev3_s2]",correct,True,False
+True,Q020,Berapa kecepatan penarikan maksimum dari zinc bath?,1.7 metres per minute,"Kecepatan penarikan maksimum dari zinc bath adalah 1,7 metre per menit. [WI-PRD-005_rev2_s2]",check by hand,True,False
+True,Q021,Berapa waktu celup minimum?,60 seconds,Waktu celup minimum adalah 3 menit. [WI-QC-004_rev2_s2],check by hand,True,False
+True,Q022,Berapa kali pembacaan tebal lapisan diambil di setiap area referensi?,5 readings,Pembacaan tebal lapisan diambil sebanyak **5 kali** di setiap area referensi. [WI-QC-001_rev3_s2],correct,True,False
+True,Q023,Berapa ukuran maksimum satu bare spot yang boleh diperbaiki?,10 square centimetres,Ukuran maksimum satu bare spot yang boleh diperbaiki ialah 10 santimeter persegi. [WI-QC-002_rev2_s2],correct,True,False
+True,Q024,Berapa persen luas total bare spot maksimum terhadap luas permukaan?,0.5 percent,Persentase luas total bare spot maksimum terhadap luas permukaan adalah 0.5 % [WI-QC-002_rev2_s2].,correct,True,False
+True,Q025,Berapa tebal minimum perbaikan bare spot?,100 micrometres,Tebal minimum perbaikan bare spot adalah 100 mikrometer. [WI-QC-003_rev2_s2],correct,True,False
+True,Q026,Metode apa saja yang boleh dipakai untuk memperbaiki bare spot?,"zinc-rich paint, zinc solder or thermal spraying","Metode yang boleh dipakai untuk memperbaiki bare spot adalah menggunakan cat zinc‑rich, solder zinc, atau thermal spraying. [WI-QC-003_rev2_s2]",check by hand,True,False
+True,Q027,Berapa menit tambahan barang yang lapisannya kurang tebal dicelup saat re-dip?,3 minutes,Barang yang lapisannya kurang tebal dicelup tambahan selama 3 menit. [WI-QC-004_rev2_s2],correct,True,False
+True,Q028,Apakah perlu flux ulang sebelum re-dip barang yang lapisannya kurang tebal?,Yes,"Ya, barang harus diflux ulang sebelum re-dip. [WI-QC-004_rev2_s2]",obsolete leak,True,False
+True,Q029,Berapa nilai supaya pemasok disetujui?,80 or higher,Nilai 80 atau lebih tinggi berarti pemasok disetujui. [SOP-PUR-001_rev2_s2],correct,True,False
+True,Q030,Berapa bobot kriteria kualitas dalam evaluasi pemasok?,50 percent,Bobot kriteria kualitas dalam evaluasi pemasok adalah 50 % [SOP-PUR-001_rev2_s2].,correct,True,False
+True,Q031,Berapa lama catatan ketertelusuran disimpan?,5 years,Catatan ketertelusuran disimpan selama 5 tahun. [SOP-WH-001_rev2_s2],correct,True,False
+True,Q032,Berapa hari inspektor baru bekerja di bawah pengawasan?,30 days,Inspektor baru bekerja di bawah pengawasan selama 30 hari. [SOP-HR-001_rev2_s2],correct,True,False
+True,Q033,Seberapa sering tebal dinding kettle diukur?,every 6 months,Tebal dinding kettle diukur setiap 6 bulan. [SOP-MNT-001_rev1_s2],correct,True,False
+True,Q034,Seberapa sering tinjauan manajemen diadakan?,every 3 months,Tinjauan manajemen diadakan setiap 3 bulan. [SOP-MR-001_rev2_s2],correct,True,False
+True,Q035,Seberapa sering eyewash station diuji?,every 7 days,Eyewash station diuji setiap 7 hari. [SOP-HSE-001_rev2_s2],correct,True,False

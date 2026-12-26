@@ -20,6 +20,7 @@ def fake_documents(monkeypatch):
     monkeypatch.setattr("qms_copilot.docqa.answer.search", lambda *args, **kwargs: [hit])
 
     def use_llm(reply):
+        main.answer_once.cache_clear()
         monkeypatch.setattr(main, "get_document_tools", lambda: (None, SimpleNamespace(invoke=reply)))
     return use_llm
 
@@ -59,3 +60,16 @@ def test_llm_failure_gives_503(fake_documents):
 
     fake_documents(broken)
     assert client.post("/docs/ask", json=QUESTION).status_code == 503
+
+
+def test_repeated_question_does_not_call_the_llm_again(fake_documents):
+    calls = []
+
+    def reply(messages):
+        calls.append(messages)
+        return SimpleNamespace(text="445 to 450 [WI-PRD-004_rev3_s2]")
+
+    fake_documents(reply)
+    first, second = [client.post("/docs/ask", json=QUESTION).json() for _ in range(2)]
+    assert first == second
+    assert len(calls) == 1

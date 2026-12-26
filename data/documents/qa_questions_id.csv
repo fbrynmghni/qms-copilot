@@ -1,0 +1,36 @@
+qa_id,question
+Q001,Seberapa sering dokumen terkendali harus ditinjau ulang?
+Q002,Dalam berapa hari kerja revisi yang sudah tidak berlaku harus ditarik dari area kerja?
+Q003,Berapa lama revisi dokumen yang sudah tidak berlaku disimpan di arsip?
+Q004,Siapa yang menyetujui dokumen terkendali yang baru atau diubah?
+Q005,Apa warna hold tag untuk produk yang tidak sesuai?
+Q006,Dalam berapa jam QC harus membuat NCR?
+Q007,Siapa yang memutuskan disposisi produk yang tidak sesuai?
+Q008,Dalam berapa hari tindakan korektif harus selesai?
+Q009,Berapa hari setelah selesai QA memeriksa efektivitas tindakan korektif?
+Q010,Metode analisis akar masalah apa yang dipakai untuk tindakan korektif?
+Q011,Seberapa sering setiap proses harus diaudit?
+Q012,Dalam berapa hari auditee harus menanggapi laporan audit?
+Q013,Berapa bulan sekali termometer bath dikalibrasi?
+Q014,Seberapa sering alat ukur tebal lapisan diverifikasi dengan foil referensi?
+Q015,Berapa konsentrasi asam klorida untuk pickling?
+Q016,Berapa suhu larutan flux?
+Q017,Berapa suhu operasi zinc bath yang diizinkan?
+Q018,Seberapa sering operator harus membaca dan mencatat suhu zinc bath?
+Q019,Setelah berapa menit suhu di luar batas produksi di kettle harus dihentikan?
+Q020,Berapa kecepatan penarikan maksimum dari zinc bath?
+Q021,Berapa waktu celup minimum?
+Q022,Berapa kali pembacaan tebal lapisan diambil di setiap area referensi?
+Q023,Berapa ukuran maksimum satu bare spot yang boleh diperbaiki?
+Q024,Berapa persen luas total bare spot maksimum terhadap luas permukaan?
+Q025,Berapa tebal minimum perbaikan bare spot?
+Q026,Metode apa saja yang boleh dipakai untuk memperbaiki bare spot?
+Q027,Berapa menit tambahan barang yang lapisannya kurang tebal dicelup saat re-dip?
+Q028,Apakah perlu flux ulang sebelum re-dip barang yang lapisannya kurang tebal?
+Q029,Berapa nilai supaya pemasok disetujui?
+Q030,Berapa bobot kriteria kualitas dalam evaluasi pemasok?
+Q031,Berapa lama catatan ketertelusuran disimpan?
+Q032,Berapa hari inspektor baru bekerja di bawah pengawasan?
+Q033,Seberapa sering tebal dinding kettle diukur?
+Q034,Seberapa sering tinjauan manajemen diadakan?
+Q035,Seberapa sering eyewash station diuji?

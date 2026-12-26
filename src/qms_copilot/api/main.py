@@ -3,17 +3,16 @@
 # %% Imports & config
 # %% Imports & config
 import logging
-from functools import cache
+from functools import cache, lru_cache
 from typing import Literal
 
 import joblib
 import pandas as pd
 from fastapi import FastAPI, HTTPException
-from langchain.chat_models import init_chat_model
 from pydantic import BaseModel, Field
 
 from qms_copilot.data_gen.inspections import RAW_DIR
-from qms_copilot.docqa.answer import LLM, NOT_FOUND, answer
+from qms_copilot.docqa.answer import NOT_FOUND, answer, get_llm
 from qms_copilot.docqa.chunks import load_chunks
 from qms_copilot.docqa.index import build_index
 
@@ -93,14 +92,19 @@ class DocAnswer(BaseModel):
 @cache
 def get_document_tools() -> tuple:
     """Build the index and connect the LLM on the first question, then reuse both."""
-    return build_index(load_chunks()), init_chat_model(LLM, temperature=0)
+    return build_index(load_chunks()), get_llm()
+
+
+@lru_cache(maxsize=200)
+def answer_once(question: str) -> dict:
+    """Remember recent answers, so a repeated question is instant. A failed call is not stored."""
+    return answer(*get_document_tools(), question)
 
 
 @app.post("/docs/ask")
 def ask_documents(question: Question) -> DocAnswer:
-    collection, llm = get_document_tools()
     try:
-        result = answer(collection, llm, question.text)
+        result = answer_once(question.text.strip())
     except Exception as err:
         logger.exception("LLM call failed")
         raise HTTPException(503, "The language model is not available. Try again later.") from err

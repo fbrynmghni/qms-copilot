@@ -4,10 +4,9 @@
 import re
 
 import pandas as pd
-from langchain.chat_models import init_chat_model
 
 from qms_copilot.data_gen.documents import DOCS_DIR
-from qms_copilot.docqa.answer import LLM, answer
+from qms_copilot.docqa.answer import answer, get_llm
 from qms_copilot.docqa.chunks import load_chunks
 from qms_copilot.docqa.index import build_index
 
@@ -26,7 +25,8 @@ def key_facts(text: str) -> set[str]:
 def contains(answer_text: str, fact: str) -> bool:
     plain = re.sub(r"[\w\u2011-]+_rev\d+_s\d+", " ", answer_text.lower())  # drop citations
     found = set(re.findall(r"\d+(?:\.\d+)?", plain)) | set(re.findall(r"[a-z]{3,}", plain))
-    return key_facts(fact) <= found
+    facts = key_facts(fact)
+    return bool(facts) and facts <= found  # a fact such as "No" is too short to check
 
 
 # %% Step 2: label one answer
@@ -62,7 +62,7 @@ def evaluate_answers(collection, llm, qa: pd.DataFrame, current_only: bool) -> p
 if __name__ == "__main__":
     qa = pd.read_csv(DOCS_DIR / "qa_pairs.csv")
     collection = build_index(load_chunks())
-    llm = init_chat_model(LLM, temperature=0)
+    llm = get_llm()
 
     results = pd.concat([evaluate_answers(collection, llm, qa, mode) for mode in [True, False]])
     results.to_csv(OUT_PATH, index=False)
@@ -76,4 +76,3 @@ if __name__ == "__main__":
         print(f"- {row.qa_id} current_only={row.current_only} [{row.label}] expected: {row.expected}")
         print(f"  answer: {row.answer}")
     print("saved to", OUT_PATH)
-# %%

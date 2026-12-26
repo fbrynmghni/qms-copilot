@@ -20,6 +20,7 @@ QUESTIONS = {
     "Flux": "What is the flux solution temperature?",
     "Thermometers": "How often are bath thermometers calibrated?",
     "Late CAPA": "Within how many days must a corrective action be completed?",
+    "Bahasa Indonesia": "Berapa suhu operasi zinc bath yang diizinkan?",
     "Annual leave": "How many days of annual leave does an operator get?",
 }
 FINDINGS = {
@@ -138,7 +139,7 @@ def score_bar(score: float, limit: float) -> str:
 # Step 3: one function per tab, form on the left, result and reference list on the right
 def show_answer(result: dict) -> None:
     if not result["found"]:
-        robot_says('<p class="main">Not found in the current procedures.</p>')
+        robot_says('<p class="main">Not found in the current procedures.</p><p>Tidak ada di prosedur yang berlaku.</p>')
         return
     answer = re.sub(r"\s*[\[【][^\]】]*_rev\d+_s\d+[\]】]", "", result["answer"])
     robot_says(f'<p class="main">{escape(answer)}</p>', *map(source_stamp, result["sources"]))
@@ -153,7 +154,7 @@ def question_tab() -> None:
         panel("How I answer", STEPS)
     with right:
         if not text:
-            robot_says("<p>Ask me about a plant procedure. I only read the current revisions.</p>")
+            robot_says("<p>Ask me about a plant procedure, in English or Indonesian. I only read the current revisions.</p>")
         elif result := call_api("/docs/ask", {"text": text}):
             show_answer(result)
         documents = current_documents()

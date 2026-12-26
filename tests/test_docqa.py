@@ -1,6 +1,9 @@
 from types import SimpleNamespace
 
-from qms_copilot.docqa.answer import check_sources
+import pandas as pd
+
+from qms_copilot.data_gen.documents import DOCS_DIR
+from qms_copilot.docqa.answer import answer, check_sources, is_english
 from qms_copilot.docqa.chunks import load_chunks, split_sections
 from qms_copilot.docqa.eval_answers import label
 from qms_copilot.docqa.index import build_index
@@ -28,9 +31,12 @@ def test_label_spots_an_obsolete_answer():
     assert label("It is 445 to 450 °C [WI-PRD-004_rev3_s2].", expected, obsolete) == "correct"
     assert label("It is 450 to 460 °C.", expected, obsolete) == "obsolete leak"
     assert label("Not found in the current documents.", expected, obsolete) == "check by hand"
+    assert label("Ya, harus.", "Yes", "No") == "check by hand"
+
 
 def test_label_keeps_the_word_before_a_citation():
     assert label("Use thermal spraying【WI-QC-003_rev2_s2】.", "thermal spraying", None) == "correct"
+
 
 def test_index_embeds_only_new_or_changed_chunks(monkeypatch):
     store, upserts = {}, []
@@ -52,3 +58,32 @@ def test_index_embeds_only_new_or_changed_chunks(monkeypatch):
     build_index(chunks)
     build_index([chunks[0], {**chunks[1], "status": "obsolete"}])
     assert upserts == [["a", "b"], ["b"]]
+
+
+def test_question_language_is_recognised():
+    indonesian = pd.read_csv(DOCS_DIR / "qa_questions_id.csv")["question"]
+    english = pd.read_csv(DOCS_DIR / "qa_pairs.csv")["question"]
+    assert english.map(is_english).all()
+    assert not indonesian.map(is_english).any()
+    assert not is_english("Tebal lapisan minimum?")
+
+
+def test_indonesian_question_is_searched_in_english(monkeypatch):
+    searched, prompts = [], []
+
+    def fake_search(collection, question, **kwargs):
+        searched.append(question)
+        return [{"id": "WI-PRD-004_rev3_s2", "text": "445 to 450 degrees Celsius"}]
+
+    def fake_llm(messages):
+        prompts.append(messages)
+        replies = ["What is the zinc bath temperature?", "Suhunya 445 sampai 450 °C [WI-PRD-004_rev3_s2]."]
+        return SimpleNamespace(text=replies[len(prompts) - 1])
+
+    monkeypatch.setattr("qms_copilot.docqa.answer.search", fake_search)
+    result = answer(None, SimpleNamespace(invoke=fake_llm), "Berapa suhu zinc bath?")
+
+    assert searched == ["What is the zinc bath temperature?"]
+    assert "in the language of the question" in prompts[1][0][1]
+    assert "Berapa suhu zinc bath?" in prompts[1][1][1]
+    assert result["sources"] == ["WI-PRD-004_rev3_s2"]

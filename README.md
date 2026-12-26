@@ -2,7 +2,7 @@
 
 An AI assistant for quality management teams: it helps classify audit findings, answer questions from controlled documents using only the current revision, and spot quality trends.
 
-> **Status (2026-12-25): work in progress. All data is synthetic. Nothing here is production-ready.**
+> **Status (2026-12-26): work in progress. All data is synthetic. Nothing here is production-ready.**
 > Built: synthetic data generators (inspections, audit findings, controlled documents, NCR log, CAPA log), a data-cleaning pipeline, a defect-risk model with a recall-first threshold, an audit-finding classifier (TF-IDF, compared with a fine-tuned DistilBERT), document Q&A (RAG) with a revision filter, a local FastAPI service for all three, a quality trend summary (control chart, Pareto, CAPA follow-up), a Docker image, a [live API](https://qms-copilot-y76a.onrender.com/docs), and a [demo page](https://qms-copilot.streamlit.app). Planned: demo video.
 
 **Try it: [qms-copilot.streamlit.app](https://qms-copilot.streamlit.app)** (technical version: [API docs](https://qms-copilot-y76a.onrender.com/docs))
@@ -17,7 +17,7 @@ Built by a QA/QC engineer with 5+ years in hot-dip galvanizing, from problems se
 
 | Problem on the shop floor | What was built | Measured result |
 |---|---|---|
-| People quote a procedure that has been replaced | Question answering that only reads current revisions and shows its source | 35 of 35 answers correct, all with a source, none from an obsolete revision. Without the revision filter: 32 to 33 of 35 correct, and one answer gave the old withdrawal speed limit |
+| People quote a procedure that has been replaced | Question answering that only reads current revisions and shows its source | 35 of 35 answers correct, all with a source, none from an obsolete revision. Without the revision filter: 32 to 33 of 35 correct, and one answer gave the old withdrawal speed limit. Questions in Indonesian: 34 of 35 correct |
 | Serious audit findings get graded as minor | Audit-finding classifier with a tuned threshold for major findings | Finds 35 of 52 major findings instead of 24, by flagging 24% of findings for review |
 | Rework is discovered only after coating | Risk score per batch, before thickness is measured | Checking 29% of batches catches 73% of those that need rework |
 | A process drifts and nobody notices until products fail | Control chart for the zinc bath temperature, with limits from a stable period | Flags the simulated +3 °C shift on its first day, with two false alarms in the four months before it |
@@ -65,7 +65,7 @@ Every factory that follows a quality standard (ISO 9001) keeps a lot of paperwor
 | Question a person asks | What the tool does |
 |---|---|
 | "What clause and how serious is this audit finding?" | Suggests a clause and a grade. A person always reviews the suggestion. |
-| "What is the current bath temperature range?" | Answers from the current revision of the procedure and shows its source. It must not answer from an obsolete revision. |
+| "What is the current bath temperature range?" | Answers from the current revision of the procedure and shows its source. It must not answer from an obsolete revision. Questions can be in English or Indonesian, and the answer uses the same language. |
 | "Which batches are likely to fail?" | Estimates defect risk before measurement, so the team can check high-risk batches first. |
 | "Are we getting better or worse?" | Shows when the zinc bath temperature drifts, which causes come up most, and whether corrective actions are on time and effective. |
 
@@ -143,11 +143,11 @@ flowchart LR
 |---|---|---|
 | Models | scikit-learn, PyTorch, Hugging Face Transformers | Simple baselines first, a fine-tuned DistilBERT as the comparison |
 | Document search | Chroma, all-MiniLM-L6-v2 embeddings | Filters on revision status inside the search, runs without a server |
-| Answers | LangChain, `gpt-oss-20b` on Ollama (local) or Groq (live) | LangChain connects to the model, so the move to a hosted one needed no change in the answer code |
+| Answers | LangChain, `gpt-oss-20b` on Ollama (local) or Groq (live) | LangChain connects to the model, so the move to a hosted one needed no change in the answer code. A question in Indonesian is translated by the LLM first, because the search model and the documents are in English |
 | Service | FastAPI, Pydantic, joblib | Checks input before it reaches a model |
 | Packaging | Docker, Render | The API runs with the same library versions on the laptop and the server |
 | Demo page | Streamlit | Forms and buttons only: it calls the API and holds no model and no key |
-| Project | uv, pytest | Locked dependencies, 36 tests |
+| Project | uv, pytest | Locked dependencies, 39 tests |
 
 ## Quick start
 
@@ -242,7 +242,8 @@ Ask questions and measure the answers (needs [Ollama](https://ollama.com) with `
 
 ```bash
 uv run python -m qms_copilot.docqa.answer
-uv run python -m qms_copilot.docqa.eval_answers
+uv run python -m qms_copilot.docqa.eval_answers      # 35 questions in English
+uv run python -m qms_copilot.docqa.eval_indonesian   # the same questions in Indonesian
 ```
 
 Show the quality trends (after the inspections, ncr_log and capa_log generators):
@@ -319,7 +320,8 @@ Full detail is in [docs/EVALUATION_LOG.md](docs/EVALUATION_LOG.md).
 - **Audit findings, major threshold (verified on the author's machine):** a threshold chosen on validation data finds 35 of 52 major findings on the test set (24 at the default setting) while flagging 89 of 375 findings, 54 of them false alarms. DistilBERT finds 33 of 52 with 38 false alarms. TF-IDF was slightly ahead on validation and DistilBERT on test, so the two are treated as equal and the simpler model is kept.
 - **Defect-risk model (seed 42, verified on the author's machine):** target is batch rework (redip or reject), 6.4% of batches. Always predicting "no rework" scores 0.936 accuracy, so accuracy is not used. Logistic regression reaches PR-AUC 0.348 against a 0.064 floor. With a recall-first threshold chosen on train data, test recall is 0.73-0.75 while flagging about 30% of batches, with precision about 0.16. The signal is real but moderate. The test set has only about 64 positive batches, so the numbers move with the seed. Repeated 5-fold cross-validation (15 splits, verified on the author's machine) gives PR-AUC 0.333 +/- 0.056 for logistic regression and 0.331 +/- 0.055 for gradient boosting: the two models cannot be told apart, so the simpler logistic regression is preferred.
 - **Document search (35 questions, verified on the author's machine):** with the status filter, the right document and revision is first for 31 questions and in the top 5 for all 35, and no obsolete revision is returned. Without the filter the numbers are 25 and 34, an obsolete revision is first for 7 questions and in the top 5 for 22. For the zinc bath question the current and obsolete procedures are almost the same distance from the question (0.184 and 0.187), so similarity alone cannot separate them.
-- **Document answers (35 questions, verified on the author's machine):** in two runs with the filter, 35 correct, 0 obsolete leaks, all with a real source. Without it, 32 and 33 correct, each time with 1 obsolete leak (2.0 instead of 1.7 metres per minute) and 1 not found. Answers that the automatic check could not confirm were read by hand. The answers of the second run are in [docs/rag_answers.csv](docs/rag_answers.csv).
+- **Document answers (35 questions, verified on the author's machine):** in three runs with the filter, 35 correct, 0 obsolete leaks, all with a real source. Without it, 32, 33 and 33 correct, each time with 1 obsolete leak (2.0 instead of 1.7 metres per minute) and 1 not found. Answers that the automatic check could not confirm were read by hand. The third run uses low reasoning effort, the current setting; its answers are in [docs/rag_answers.csv](docs/rag_answers.csv).
+- **Answers in Indonesian (the same 35 questions, one run, verified on the author's machine):** 34 correct, all with a real source, 0 obsolete leaks ([docs/rag_answers_id.csv](docs/rag_answers_id.csv)). Searching with the Indonesian text itself put the right document in the top 5 for only 25 questions, so the question is translated first. The one wrong answer mixes up two procedures: the minimum immersion time is 60 seconds, but the tool gave the 3 extra minutes of a re-dip.
 - **Quality trends (seed 42, verified on the author's machine):** limits from January to March are 446.48 to 448.59 C. All 153 days from 1 August fall outside them, and Ppk drops from about 0.65-0.71 to about -0.14. Before the shift, one day (2 July) crossed a limit and one run signal (22 July) appeared, both false alarms. Two causes make up 78.3% of the 322 inspection NCRs. Of 305 completed CAPAs, 25.2% were late; of 226 checked, 18.6% were not effective.
 
 ## Design decisions
@@ -337,6 +339,7 @@ Full detail is in [docs/EVALUATION_LOG.md](docs/EVALUATION_LOG.md).
 ## Limitations
 
 - The 35 search questions were written for this project and use wording close to the procedures. Real questions will be messier, so search and answer results are likely to be lower.
+- An answer can be wrong and still cite a real, current procedure, as the Indonesian test showed. The source is there so that a person can check it.
 - All data is synthetic and generated from templates, so results will not transfer to real audit text.
 - The audit baseline and the defect-risk model each use a single train/test split, so scores have no confidence interval.
 - The audit grade labels are partly random by design (severity wording becomes major 70% of the time, other findings 10%), which limits what any text model can reach.
@@ -346,7 +349,7 @@ Full detail is in [docs/EVALUATION_LOG.md](docs/EVALUATION_LOG.md).
 - The process shift is simulated and large, and causes and CAPA delays follow rules in the generators. The trend results show that the calculations work, not how a real plant behaves.
 - The live API runs on free plans: it sleeps when unused, a document question took about 6 seconds in a first check, and the LLM allows about 100 questions a day. The 35-question evaluation was run with the local model, not with Groq.
 - ISO 9001 clauses are referenced by number and title only; no standard text is reproduced.
-- Automated tests cover only the defect-risk features and target, the audit baseline, the DistilBERT data preparation, document chunking, answer checking, the trend calculations, the API and the demo page so far (36 tests, run with `uv run pytest`).
+- Automated tests cover only the defect-risk features and target, the audit baseline, the DistilBERT data preparation, document chunking, answer checking, the trend calculations, the API and the demo page so far (39 tests, run with `uv run pytest`).
 
 ## Roadmap
 
